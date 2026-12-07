@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Card, Page, ProgressBar, Stat } from '../components/ui';
-import { announce, MAX_LEVEL, useProfile, XP_CHECK, XP_TODO, levelTitle, type BadgeState } from '../lib/achievements';
+import { announce, MAX_LEVEL, useProfile, XP_CHECK, XP_TODO, GRADE_XP, levelTitle, type BadgeState } from '../lib/achievements';
 import { fmt } from '../lib/dates';
 
 export default function Profile() {
@@ -48,6 +48,7 @@ export default function Profile() {
         <ul className="space-y-2 text-sm">
           <XpRow icon="🌱" text={`Habit erledigt · ${XP_CHECK} XP`} value={xp.checks} />
           <XpRow icon="📋" text={`Todo erledigt · ${XP_TODO} XP`} value={xp.todos} />
+          <XpRow icon="🎓" text={`Note · 6 = ${GRADE_XP[0][1]} XP … unter 4 = ${GRADE_XP.at(-1)![1]} XP`} value={xp.grades} />
           <XpRow icon="🏅" text="Erfolge · 25–2000 XP" value={xp.badges} />
         </ul>
       </Card>

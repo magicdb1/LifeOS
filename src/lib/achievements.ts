@@ -12,7 +12,7 @@ export interface BadgeState extends Badge { unlocked: boolean; at?: string }
 
 const KEY = 'badges'; // settings row: { [badgeId]: 'YYYY-MM-DD' unlocked on }
 
-export interface BadgeInput { habits: Habit[]; checks: Map<string, Set<string>>; todosDone: number; today: string }
+export interface BadgeInput { habits: Habit[]; checks: Map<string, Set<string>>; todosDone: number; today: string; /** grade values (1–6) */ grades?: number[] }
 
 export function computeBadges({ habits, checks, todosDone, today: t }: BadgeInput): Badge[] {
   const now = parseISO(t);
@@ -67,6 +67,9 @@ export function computeBadges({ habits, checks, todosDone, today: t }: BadgeInpu
 
 export const XP_CHECK = 10; // per habit check-in
 export const XP_TODO = 5; // per todo done
+/** XP per grade (Swiss 1–6): the better the grade, the more XP. */
+export const GRADE_XP: [number, number][] = [[6, 100], [5.5, 75], [5, 50], [4.5, 30], [4, 20], [1, 5]];
+export const xpForGrade = (v: number) => GRADE_XP.find(([min]) => v >= min)?.[1] ?? 0;
 export const MAX_LEVEL = 50;
 /** XP needed to get from `level` to the next one: 100, 150, 200, … */
 export const xpForNext = (level: number) => 100 + 50 * (level - 1);
@@ -84,22 +87,23 @@ export function levelFor(xp: number): Level {
   return { level, title: levelTitle(level), xp, into: level < MAX_LEVEL ? rest : 0, needed: level < MAX_LEVEL ? xpForNext(level) : 0 };
 }
 
-export interface XpBreakdown { checks: number; todos: number; badges: number; total: number }
+export interface XpBreakdown { checks: number; todos: number; grades: number; badges: number; total: number }
 export function xpFrom(input: BadgeInput, badges: BadgeState[]): XpBreakdown {
   const checks = [...input.checks.values()].reduce((n, set) => n + set.size, 0) * XP_CHECK;
   const todos = input.todosDone * XP_TODO;
+  const grades = (input.grades ?? []).reduce((n, v) => n + xpForGrade(v), 0);
   const fromBadges = badges.filter((b) => b.unlocked).reduce((n, b) => n + b.xp, 0);
-  return { checks, todos, badges: fromBadges, total: checks + todos + fromBadges };
+  return { checks, todos, grades, badges: fromBadges, total: checks + todos + grades + fromBadges };
 }
 
 async function load(): Promise<BadgeInput> {
-  const [habits, rows, todosDone] = await Promise.all([db.habits.toArray(), db.habitChecks.toArray(), db.todos.where('done').equals(1).count()]);
+  const [habits, rows, todosDone, grades] = await Promise.all([db.habits.toArray(), db.habitChecks.toArray(), db.todos.where('done').equals(1).count(), db.grades.toArray()]);
   const checks = new Map<string, Set<string>>();
   for (const r of rows) {
     if (!checks.has(r.habitId)) checks.set(r.habitId, new Set());
     checks.get(r.habitId)!.add(r.date);
   }
-  return { habits, checks, todosDone, today: today() };
+  return { habits, checks, todosDone, today: today(), grades: grades.map((g) => g.value) };
 }
 
 const stored = async () => ((await db.settings.get(KEY))?.value ?? {}) as Record<string, string>;

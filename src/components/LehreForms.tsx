@@ -4,6 +4,7 @@ import { Button, Input, Label, Select, Sheet } from './ui';
 import { categoryNames, ensureCategories, useCategories } from './Categories';
 import { today } from '../lib/dates';
 import { parseGrade } from '../lib/grades';
+import { announce, xpForGrade } from '../lib/achievements';
 import { deleteWithUndo } from '../lib/undo';
 
 export function SubjectForm({ open, onClose, subject }: { open: boolean; onClose: () => void; subject?: Subject }) {
@@ -70,6 +71,8 @@ export function GradeForm({ open, onClose, subjects, grade, subjectId, initial, 
       setTitle('');
     }
     onClose();
+    if (!grade) announce([`🎓 Note ${parsed} · +${xpForGrade(parsed)} XP`]).catch(() => {});
+    else announce().catch(() => {});
   }
 
   return (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatGrade, parseGrade, roundGrade, weightedAverage } from '../lib/grades';
 import { heatmapWeeks, iso, periodKey, streaks } from '../lib/dates';
-import { computeBadges, levelFor, xpForNext } from '../lib/achievements';
+import { computeBadges, levelFor, xpForGrade, xpForNext } from '../lib/achievements';
 import { addDays } from 'date-fns';
 import { MAX_FREEZES } from '../../supabase/functions/reminders/logic';
 import { parseGradeText } from '../lib/import/textParser';
@@ -102,6 +102,14 @@ describe('dates', () => {
     expect(b.perfectDay.value).toBe(1);
     expect(b.perfectWeek.value).toBe(7);
     expect(b.todos50.value).toBe(3);
+  });
+  it('gives more XP for better grades', () => {
+    expect(xpForGrade(6)).toBe(100);
+    expect(xpForGrade(5.5)).toBe(75);
+    expect(xpForGrade(5.25)).toBe(50);
+    expect(xpForGrade(4)).toBe(20);
+    expect(xpForGrade(3.5)).toBe(5);
+    expect(xpForGrade(1)).toBe(5);
   });
   it('turns XP into levels', () => {
     expect(levelFor(0)).toMatchObject({ level: 1, title: 'Anfänger', into: 0, needed: 100 });
