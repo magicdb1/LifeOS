@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { differenceInDays } from 'date-fns';
 import { db } from '../db/schema';
-import { Card, Empty, IconButton, Page, ProgressBar, haptic } from '../components/ui';
+import { Card, Empty, IconButton, Page, haptic } from '../components/ui';
 import { TodoAdd, TodoItem } from '../components/TodoParts';
 import { ExamsCard } from '../components/Exams';
 import { currentKey, useOverdue, useTodos } from '../lib/todos';
@@ -50,15 +50,13 @@ export default function Today() {
         </Link>
       )}
 
-      <Card title="Habits heute" action={habits && habits.length > 0 && <span className="text-sm tabular-nums text-muted">{done}/{habits.length}</span>}>
+      <Card title="🌱 Habits" action={habits && habits.length > 0 && <span className="text-sm tabular-nums text-muted">{done}/{habits.length}</span>}>
         {habits && habits.length === 0 ? (
           <Empty icon="🌱" text="Noch keine Habits.">
             <Link to="/habits" className="text-sm text-accent">Habits anlegen →</Link>
           </Empty>
         ) : (
-          <>
-            <ProgressBar value={habits?.length ? done / habits.length : 0} />
-            <ul className="mt-3 space-y-2">
+          <ul className="space-y-2">
               {habits?.map((h) => {
                 const set = checks?.get(h.id);
                 const checked = !!set?.has(t);
@@ -87,14 +85,13 @@ export default function Today() {
                 );
               })}
             </ul>
-          </>
         )}
       </Card>
 
       <ExamsCard withinDays={14} hideWhenEmpty />
 
       <Card
-        title="Todos heute"
+        title="📋 Todos heute"
         action={todos && todos.length > 0 && <span className="text-sm tabular-nums text-muted">{todos.filter((x) => x.done).length}/{todos.length}</span>}
       >
         <TodoAdd scope="day" period={t} placeholder="Was steht heute an?" />
@@ -105,14 +102,11 @@ export default function Today() {
             {todos?.filter((x) => x.done).map((x) => <TodoItem key={x.id} todo={x} />)}
           </ul>
         )}
-        <div className="mt-3 flex gap-2 text-xs">
-          <Link to="/todos?tab=week" className="flex-1 rounded-xl bg-card2 px-3 py-2 text-center">
-            Woche · <b>{weekOpen ?? 0}</b> offen
+        {weekOpen || monthOpen ? (
+          <Link to={weekOpen ? '/todos?tab=week' : '/todos?tab=month'} className="mt-3 block text-sm text-muted">
+            Ausserdem offen: {[weekOpen ? `${weekOpen} diese Woche` : '', monthOpen ? `${monthOpen} diesen Monat` : ''].filter(Boolean).join(' · ')} <span className="text-accent">›</span>
           </Link>
-          <Link to="/todos?tab=month" className="flex-1 rounded-xl bg-card2 px-3 py-2 text-center">
-            Monat · <b>{monthOpen ?? 0}</b> offen
-          </Link>
-        </div>
+        ) : null}
       </Card>
     </Page>
   );

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
-import { Card, Empty, IconButton, Page, Button } from '../components/ui';
+import { AddButton, Card, Empty, Page, Button } from '../components/ui';
 import { HeatmapGrid } from '../components/HeatmapGrid';
 import { HabitForm } from '../components/HabitForm';
 import { rate, totalLevel, useActiveHabits, useChecks } from '../lib/habits';
@@ -31,9 +31,7 @@ export default function Habits() {
       title="Habits"
       subtitle="Die letzten 90 Tage"
       action={
-        <IconButton onClick={() => { setFormKey((k) => k + 1); setAdding(true); }} aria-label="Habit hinzufügen">
-          +
-        </IconButton>
+        <AddButton label="Habit" onClick={() => { setFormKey((k) => k + 1); setAdding(true); }} />
       }
     >
       {habits.length === 0 ? (
@@ -42,27 +40,29 @@ export default function Habits() {
         </Empty>
       ) : (
         <>
-          <Card title="Alle Habits">
-            <HeatmapGrid level={(d) => totalLevel(habits, checks, d)} />
-          </Card>
+          {habits.length > 1 && (
+            <Card title="Alle zusammen">
+              <HeatmapGrid level={(d) => totalLevel(habits, checks, d)} />
+            </Card>
+          )}
           {habits.map((h, i) => {
             const set = checks.get(h.id) ?? new Set<string>();
             const s = streaks(set);
             return (
-              <Card key={h.id} className="!p-3">
-                <div className="mb-2 flex items-center gap-2">
+              <Card key={h.id}>
+                <div className="mb-3 flex items-center gap-2">
                   <Link to={`/habits/${h.id}`} className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="text-xl">{h.emoji}</span>
                     <span className="truncate font-semibold">{h.name}</span>
                   </Link>
-                  <span className="text-xs text-muted tabular-nums">🔥 {s.current} · {Math.round(rate(set, 30, h.createdAt) * 100)}%</span>
-                  <div className="flex flex-col text-[10px] leading-none text-muted">
+                  <span className="text-sm text-muted tabular-nums">🔥 {s.current} · {Math.round(rate(set, 30, h.createdAt) * 100)}% im Monat</span>
+                  {habits.length > 1 && <div className="flex flex-col text-[10px] leading-none text-muted">
                     <button disabled={i === 0} onClick={() => move(i, -1)} className="px-1 disabled:opacity-20">▲</button>
                     <button disabled={i === habits.length - 1} onClick={() => move(i, 1)} className="px-1 disabled:opacity-20">▼</button>
-                  </div>
+                  </div>}
                 </div>
                 <Link to={`/habits/${h.id}`}>
-                  <HeatmapGrid compact color={h.color} level={(d) => (set.has(d) ? 4 : 0)} />
+                  <HeatmapGrid color={h.color} level={(d) => (set.has(d) ? 4 : 0)} />
                 </Link>
               </Card>
             );

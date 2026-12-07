@@ -15,7 +15,7 @@ export default function Todos() {
   const setTab = (t: Tab) => setParams({ tab: t }, { replace: true });
 
   return (
-    <Page title="Todos" subtitle="Tag · Woche · Monat · Ideen">
+    <Page title="Todos">
       <Segmented<Tab>
         value={tab}
         onChange={setTab}

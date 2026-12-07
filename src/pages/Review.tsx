@@ -98,22 +98,29 @@ export default function Review() {
   const t = today();
 
   return (
-    <Page title="Rückblick" subtitle={label}>
+    <Page title="Rückblick">
       <Segmented value={period} onChange={(v) => { setPeriod(v); setRef(new Date()); }} options={[{ value: 'week', label: 'Woche' }, { value: 'month', label: 'Monat' }]} />
-      <div className="flex items-center justify-between">
-        <button onClick={() => shift(-1)} className="rounded-xl bg-card2 px-4 py-2 text-sm">‹ Vorher</button>
-        {!isCurrent && <button onClick={() => setRef(new Date())} className="text-sm text-accent">Heute</button>}
-        <button onClick={() => shift(1)} disabled={isCurrent} className="rounded-xl bg-card2 px-4 py-2 text-sm disabled:opacity-30">Nächste ›</button>
+      <div className="flex items-center gap-2">
+        <button onClick={() => shift(-1)} aria-label="Vorher" className="grid h-9 w-9 place-items-center rounded-full bg-card text-lg">‹</button>
+        <div className="flex-1 text-center">
+          <div className="font-semibold">{label}</div>
+          {!isCurrent && <button onClick={() => setRef(new Date())} className="text-xs text-accent">zurück zu jetzt</button>}
+        </div>
+        <button onClick={() => shift(1)} disabled={isCurrent} aria-label="Nächste" className="grid h-9 w-9 place-items-center rounded-full bg-card text-lg disabled:opacity-25">›</button>
       </div>
 
       {n && p && (
         <>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat label="Habit-Quote" value={n.habitRate === null ? '–' : `${Math.round(n.habitRate * 100)}%`} hint={<Delta now={n.habitRate === null ? null : n.habitRate * 100} before={p.habitRate === null ? null : p.habitRate * 100} unit="%" />} />
-            <Stat label="Todos erledigt" value={n.todosTotal ? `${n.todosDone}/${n.todosTotal}` : '–'} hint={<Delta now={n.todosDone} before={p.todosDone} />} />
-            <Stat label="Noten-Schnitt" value={n.gradeAvg === null ? '–' : n.gradeAvg.toFixed(2)} className={gradeColor(n.gradeAvg)} hint={`${n.grades.length} neue Noten`} />
-            <Stat label="Neue Ideen" value={n.newIdeas.length} hint={<Delta now={n.newIdeas.length} before={p.newIdeas.length} />} />
-          </div>
+          {n.habitRate === null && !n.todosTotal && n.gradeAvg === null && !n.newIdeas.length ? (
+            <p className="py-2 text-center text-sm text-muted">In diesem Zeitraum gibt es noch nichts auszuwerten.</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2">
+              {n.habitRate !== null && <Stat label="Habits erledigt" value={`${Math.round(n.habitRate * 100)}%`} hint={<Delta now={n.habitRate * 100} before={p.habitRate === null ? null : p.habitRate * 100} unit="%" />} />}
+              {n.todosTotal > 0 && <Stat label="Todos erledigt" value={`${n.todosDone}/${n.todosTotal}`} hint={<Delta now={n.todosDone} before={p.todosDone} />} />}
+              {n.gradeAvg !== null && <Stat label="Noten-Schnitt" value={n.gradeAvg.toFixed(2)} className={gradeColor(n.gradeAvg)} hint={`${n.grades.length} neue Noten`} />}
+              {n.newIdeas.length > 0 && <Stat label="Neue Ideen" value={n.newIdeas.length} hint={<Delta now={n.newIdeas.length} before={p.newIdeas.length} />} />}
+            </div>
+          )}
 
           {n.habitStats.length > 0 && (
             <Card title="Habits">
@@ -135,13 +142,10 @@ export default function Review() {
             </Card>
           )}
 
-          <Card title="Todos & Ideen">
-            <p className="text-sm text-muted">
-              {n.todosDone} von {n.todosTotal} Todos erledigt
-              {n.todosTotal > 0 && ` (${Math.round((n.todosDone / n.todosTotal) * 100)}%)`}
-            </p>
+          {(n.goals.length > 0 || n.newIdeas.length > 0) && (
+          <Card title={period === 'week' ? 'Wochenziele' : 'Monatsziele'}>
             {n.goals.length > 0 && (
-              <ul className="mt-2 space-y-1 text-sm">
+              <ul className="space-y-1 text-sm">
                 {n.goals.map((g) => (
                   <li key={g.id} className="flex gap-2">
                     <span className={g.done ? 'text-accent' : 'text-muted'}>{g.done ? '✓' : '○'}</span>
@@ -150,8 +154,9 @@ export default function Review() {
                 ))}
               </ul>
             )}
-            {n.newIdeas.length > 0 && <p className="mt-2 text-sm">💡 Neue Ideen: {n.newIdeas.map((i) => i.name).join(', ')}</p>}
+            {n.newIdeas.length > 0 && <p className={`text-sm ${n.goals.length ? 'mt-2' : ''}`}>💡 Neue Ideen: {n.newIdeas.map((i) => i.name).join(', ')}</p>}
           </Card>
+          )}
 
           {n.grades.length > 0 && (
             <Card title="Neue Noten">
@@ -176,7 +181,7 @@ export default function Review() {
             ['focus', period === 'week' ? 'Fokus nächste Woche 🎯' : 'Fokus nächster Monat 🎯'],
           ] as const).map(([field, text]) => (
             <Label key={field} text={text}>
-              <Textarea rows={3} value={form[field]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))} onBlur={() => persist()} />
+              <Textarea rows={2} value={form[field]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))} onBlur={() => persist()} />
             </Label>
           ))}
           <p className="text-xs text-muted">Wird automatisch gespeichert.</p>

@@ -23,10 +23,10 @@ export function Page({ title, subtitle, action, back, children }: { title: strin
 
 export function Card({ children, className = '', title, action }: { children: ReactNode; className?: string; title?: ReactNode; action?: ReactNode }) {
   return (
-    <section className={`rounded-2xl border border-line bg-card p-4 ${className}`}>
+    <section className={`rounded-2xl bg-card p-4 ${className}`}>
       {(title || action) && (
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
+          <h2 className="text-[17px] font-semibold">{title}</h2>
           {action}
         </div>
       )}
@@ -44,6 +44,15 @@ const variants: Record<Variant, string> = {
 };
 export function Button({ variant = 'primary', className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   return <button {...p} className={`rounded-xl px-4 py-2.5 text-sm transition active:scale-95 disabled:opacity-40 ${variants[variant]} ${className}`} />;
+}
+
+/** Header action with a visible label, e.g. "+ Note" (clearer than a bare "+"). */
+export function AddButton({ label, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button {...p} className={`shrink-0 rounded-full bg-accent px-3.5 py-2 text-sm font-semibold text-black active:scale-95 ${className}`}>
+      + {label}
+    </button>
+  );
 }
 
 export function IconButton({ className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -114,7 +123,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
 
 export function Stat({ label, value, hint, className = '' }: { label: string; value: ReactNode; hint?: ReactNode; className?: string }) {
   return (
-    <div className="rounded-xl bg-card2 p-3">
+    <div className="rounded-2xl bg-card p-3">
       <div className="text-xs text-muted">{label}</div>
       <div className={`text-2xl font-bold tabular-nums ${className}`}>{value}</div>
       {hint && <div className="text-xs text-muted">{hint}</div>}

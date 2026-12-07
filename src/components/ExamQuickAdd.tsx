@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { subDays } from 'date-fns';
 import { db, type Exam, type Subject } from '../db/schema';
-import { Button, Input, Label, Select } from './ui';
+import { Button, Input, Select } from './ui';
 import { addTodo } from '../lib/todos';
 import { iso, today } from '../lib/dates';
 
@@ -29,9 +29,9 @@ export function ExamQuickAdd({ subjects }: { subjects: Subject[] }) {
   }
 
   return (
-    <div className="space-y-3">
-      <Label text="Fach">
-        <Select value={sid} onChange={(e) => setSid(e.target.value)}>
+    <div className="space-y-2">
+      <div className="text-sm text-muted">Neue Prüfung eintragen</div>
+      <Select value={sid} onChange={(e) => setSid(e.target.value)}>
           <option value="">Fach wählen …</option>
           {sorted.map((s) => (
             <option key={s.id} value={s.id}>
@@ -39,17 +39,16 @@ export function ExamQuickAdd({ subjects }: { subjects: Subject[] }) {
             </option>
           ))}
         </Select>
-      </Label>
-      <Label text="Datum der Prüfung">
-        <Input type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
-      </Label>
+      <div className="flex gap-2">
+        <Input type="date" aria-label="Datum der Prüfung" value={date} min={today()} onChange={(e) => setDate(e.target.value)} className="min-w-0 flex-1" />
+        <Button onClick={add} disabled={!sid || !date}>
+          Eintragen
+        </Button>
+      </div>
       <label className="flex items-center gap-2 text-sm text-muted">
-        <input type="checkbox" checked={studyTodo} onChange={(e) => setStudyTodo(e.target.checked)} className="h-5 w-5 accent-[var(--accent)]" />
-        Lern-Todo am Vortag erstellen
+        <input type="checkbox" checked={studyTodo} onChange={(e) => setStudyTodo(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
+        Lern-Todo am Vortag
       </label>
-      <Button className="w-full" onClick={add} disabled={!sid || !date}>
-        Prüfung eintragen
-      </Button>
       {msg && <p className="text-center text-sm">{msg}</p>}
     </div>
   );

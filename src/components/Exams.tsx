@@ -127,7 +127,7 @@ export function ExamsCard({ subjectId, withinDays, hideWhenEmpty = false, quickA
 
   return (
     <Card
-      title="Prüfungen"
+      title="📝 Prüfungen"
       action={
         !quickAdd && (
           <button className="text-sm text-accent" onClick={() => setEdit({})}>
@@ -136,11 +136,6 @@ export function ExamsCard({ subjectId, withinDays, hideWhenEmpty = false, quickA
         )
       }
     >
-      {quickAdd && (
-        <div className={shown.length || pending.length ? 'mb-4 border-b border-line pb-4' : ''}>
-          <ExamQuickAdd subjects={subjects} />
-        </div>
-      )}
       {!quickAdd && shown.length === 0 && pending.length === 0 && <p className="text-sm text-muted">Keine Prüfungen eingetragen.</p>}
       {shown.length > 0 && (
         <ul className="-my-2 divide-y divide-line">
@@ -170,6 +165,11 @@ export function ExamsCard({ subjectId, withinDays, hideWhenEmpty = false, quickA
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {quickAdd && (
+        <div className={shown.length || pending.length ? 'mt-4 border-t border-line pt-4' : ''}>
+          <ExamQuickAdd subjects={subjects} />
         </div>
       )}
       {edit && <ExamForm exam={edit.exam} subjectId={subjectId} onClose={() => setEdit(null)} />}

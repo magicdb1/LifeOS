@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
-import { Button, Card, Empty, IconButton, Page, ProgressBar, Stat } from '../components/ui';
+import { AddButton, Button, Card, Empty, Page, ProgressBar, Stat } from '../components/ui';
 import { GradeForm, LearnList, SubjectForm } from '../components/LehreForms';
 import { CategoriesSheet, useCategories } from '../components/Categories';
 import { ExamsCard } from '../components/Exams';
@@ -30,9 +30,10 @@ export default function Lehre() {
   const insufficient = stats.filter((s) => s.rounded !== null && s.rounded < 4).length;
   const recent = [...grades].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const learned = learn.filter((l) => l.status === 'gelernt').length;
+  const emptyCats = cats.filter((c) => c.subjects.length > 0 && !c.subjects.some((r) => r.grades.length));
 
   return (
-    <Page title="Lehre" subtitle="Noten & Lernfortschritt" action={<IconButton onClick={() => open('grade')} aria-label="Note hinzufügen">+</IconButton>}>
+    <Page title="Lehre" subtitle="Noten & Lernfortschritt" action={subjects.length > 0 && <AddButton label="Note" onClick={() => open('grade')} />}>
       {subjects.length === 0 ? (
         <Empty icon="🎓" text="Importiere deine Notenübersicht aus dem Schulportal oder lege Fächer selbst an.">
           <div className="flex justify-center gap-2">
@@ -44,8 +45,7 @@ export default function Lehre() {
         </Empty>
       ) : (
         <>
-          <ExamsCard quickAdd />
-          {semesters.length > 0 && (
+          {semesters.length > 1 && (
             <div className="flex gap-2 overflow-x-auto pb-1">
               {(['alle', ...semesters] as const).map((s) => (
                 <button key={s} onClick={() => setSemester(s)} className={`shrink-0 rounded-full px-3 py-1 text-sm ${semester === s ? 'bg-accent text-black' : 'bg-card2 text-muted'}`}>
@@ -60,8 +60,10 @@ export default function Lehre() {
             <Stat label="Ungenügend" value={insufficient} className={insufficient ? 'text-rose-400' : ''} />
           </div>
 
+          <ExamsCard quickAdd />
+
           {cats.map(({ category, subjects: rows, avg: catAvg }) => {
-            if (!rows.length) return null;
+            if (!rows.some((r) => r.grades.length)) return null;
             const graded = rows.filter((r) => r.grades.length);
             const empty = rows.filter((r) => !r.grades.length);
             const item = ({ subject, grades: gs, avg, rounded }: (typeof rows)[number]) => (
@@ -97,9 +99,29 @@ export default function Lehre() {
               </Card>
             );
           })}
-          <button onClick={() => open('categories')} className="w-full text-center text-sm text-accent">
-            Bereiche & Gewichtung bearbeiten
-          </button>
+          {emptyCats.length > 0 && (
+            <Card title="Noch ohne Noten">
+              <ul className="-my-2 divide-y divide-line">
+                {emptyCats.map(({ category, subjects: rows }) => (
+                  <li key={category.id}>
+                    <details>
+                      <summary className="flex cursor-pointer list-none items-center justify-between py-2.5">
+                        <span>{category.name}</span>
+                        <span className="text-sm text-muted">{category.weight ? `${category.weight}% · ` : ''}{rows.length} {rows.length === 1 ? 'Fach' : 'Fächer'} ›</span>
+                      </summary>
+                      <ul className="mb-2 space-y-1 pl-2">
+                        {rows.map((r) => (
+                          <li key={r.subject.id}>
+                            <Link to={`/lehre/fach/${r.subject.id}`} className="block truncate py-1 text-sm text-muted">{r.subject.name}</Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
 
           {recent.length > 0 && (
             <Card title="Letzte Noten">
@@ -123,11 +145,10 @@ export default function Lehre() {
             {learn.some((l) => l.subjectId) && <p className="mt-1 text-xs text-muted">Fachspezifische Lernziele findest du im jeweiligen Fach.</p>}
           </Card>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Button variant="secondary" onClick={() => open('subject')}>+ Fach</Button>
-            <Link to="/lehre/import" className="contents">
-              <Button variant="secondary">⬇︎ Importieren</Button>
-            </Link>
+          <div className="flex justify-center gap-5 pt-1 text-sm text-accent">
+            <button onClick={() => open('subject')}>+ Fach</button>
+            <Link to="/lehre/import">Noten importieren</Link>
+            <button onClick={() => open('categories')}>Gewichtung</button>
           </div>
         </>
       )}
