@@ -1,4 +1,4 @@
-import { db, type SubjectCategory } from '../../db/schema';
+import { db, type Subject, type SubjectCategory } from '../../db/schema';
 
 export interface ImportRow { subject: string; date: string; value: number; weight: number; title: string; semester?: number }
 export type Field = 'subject' | 'date' | 'value' | 'weight' | 'title' | 'semester' | 'ignore';
@@ -36,7 +36,7 @@ export function guessField(header: string): Field {
   return 'ignore';
 }
 
-export const gradeKey = (subjectId: number, date: string, value: number, title: string) => `${subjectId}|${date}|${value}|${title.trim().toLowerCase()}`;
+export const gradeKey = (subjectId: string, date: string, value: number, title: string) => `${subjectId}|${date}|${value}|${title.trim().toLowerCase()}`;
 
 /** Writes rows to DB, creating unknown subjects. Skips duplicates. */
 export async function commitImport(rows: ImportRow[], category: SubjectCategory) {
@@ -49,7 +49,7 @@ export async function commitImport(rows: ImportRow[], category: SubjectCategory)
       const key = r.subject.trim().toLowerCase();
       let sid = byName.get(key);
       if (sid === undefined) {
-        sid = (await db.subjects.add({ name: r.subject.trim(), category, weight: 1, semester: r.semester })) as number;
+        sid = (await db.subjects.add({ name: r.subject.trim(), category, weight: 1, semester: r.semester } as Subject)) as string;
         byName.set(key, sid);
         newSubjects++;
       }

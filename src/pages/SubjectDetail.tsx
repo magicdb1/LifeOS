@@ -10,7 +10,7 @@ import { useSettings } from '../lib/hooks';
 import { fmt } from '../lib/dates';
 
 export default function SubjectDetail() {
-  const id = Number(useParams().id);
+  const id = useParams().id!;
   const nav = useNavigate();
   const { rounding } = useSettings();
   const subject = useLiveQuery(() => db.subjects.get(id), [id]);

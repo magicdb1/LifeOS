@@ -3,6 +3,7 @@ import { db, setSetting } from '../db/schema';
 import { Button, Card, Label, Page, Segmented } from '../components/ui';
 import { exportBackup, importBackup, wipeAll } from '../lib/backup';
 import { useSettings, type Theme } from '../lib/hooks';
+import { SyncCard } from '../components/SyncCard';
 import type { Rounding } from '../lib/grades';
 import { fmt } from '../lib/dates';
 
@@ -38,7 +39,7 @@ export default function Settings() {
   }
 
   async function doWipe() {
-    if (!confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden.')) return;
+    if (!confirm('Wirklich ALLE Daten löschen? Bei aktiver Synchronisation werden sie auch auf deinen anderen Geräten gelöscht. Das kann nicht rückgängig gemacht werden.')) return;
     if (!confirm('Ganz sicher? Hast du ein Backup?')) return;
     await wipeAll();
     setMsg('Alle Daten gelöscht.');
@@ -48,9 +49,11 @@ export default function Settings() {
     <Page title="Einstellungen" back="/">
       {msg && <div className="rounded-xl bg-card2 p-3 text-sm">{msg}</div>}
 
+      <SyncCard />
+
       <Card title="Backup">
         <p className="mb-3 text-sm text-muted">
-          Deine Daten liegen nur auf diesem Gerät. Speichere regelmässig ein Backup, z.B. in iCloud Drive über „In Dateien sichern“.
+          Zusätzlich zur Synchronisation kannst du ein Backup als Datei speichern, z.B. in iCloud Drive über „In Dateien sichern“.
           <br />
           Letztes Backup: <b className="text-fg">{s.lastBackup ? fmt(s.lastBackup, 'd. MMM yyyy, HH:mm') : 'noch nie'}</b>
         </p>

@@ -1,22 +1,27 @@
-import Dexie, { type EntityTable } from 'dexie';
+import Dexie, { type EntityTable, type Transaction } from 'dexie';
+import { uuid } from '../lib/uuid';
 
-export interface Habit { id: number; name: string; emoji: string; color: string; createdAt: string; archived: 0 | 1; order: number }
-export interface HabitCheck { habitId: number; date: string }
+/** Every synced row carries `updatedAt` (ms since epoch), stamped automatically by hooks below. */
+interface Synced { updatedAt?: number }
+
+export interface Habit extends Synced { id: string; name: string; emoji: string; color: string; createdAt: string; archived: 0 | 1; order: number }
+export interface HabitCheck extends Synced { habitId: string; date: string }
 export type ProjectType = 'projekt' | 'idee';
 export type ProjectStatus = 'aktiv' | 'pausiert' | 'fertig';
-export interface Project { id: number; name: string; type: ProjectType; status: ProjectStatus; color: string; createdAt: string; description?: string }
-export interface LogEntry { id: number; date: string; projectId?: number; text: string; tags: string[]; mood?: number; createdAt: string }
+export interface Project extends Synced { id: string; name: string; type: ProjectType; status: ProjectStatus; color: string; createdAt: string; description?: string }
+export interface LogEntry extends Synced { id: string; date: string; projectId?: string; text: string; tags: string[]; mood?: number; createdAt: string }
 export type SubjectCategory = 'Berufsschule' | 'BM' | 'üK' | 'Betrieb';
-export interface Subject { id: number; name: string; category: SubjectCategory; semester?: number; weight: number }
-export interface Grade { id: number; subjectId: number; date: string; value: number; weight: number; title: string; note?: string; semester?: number }
+export interface Subject extends Synced { id: string; name: string; category: SubjectCategory; semester?: number; weight: number }
+export interface Grade extends Synced { id: string; subjectId: string; date: string; value: number; weight: number; title: string; note?: string; semester?: number }
 export type LearnStatus = 'offen' | 'in Arbeit' | 'gelernt';
-export interface LearnItem { id: number; title: string; subjectId?: number; status: LearnStatus; date?: string }
-export interface Review { id: number; period: 'week' | 'month'; key: string; wins: string; learnings: string; focus: string; updatedAt: string }
+export interface LearnItem extends Synced { id: string; title: string; subjectId?: string; status: LearnStatus; date?: string }
+export interface Review extends Synced { id: string; period: 'week' | 'month'; key: string; wins: string; learnings: string; focus: string; updatedAtIso?: string }
 export interface Setting { key: string; value: unknown }
+export interface Tombstone { tbl: SyncedTable; id: string; updatedAt: number }
 
 export class LifeDB extends Dexie {
   habits!: EntityTable<Habit, 'id'>;
-  habitChecks!: Dexie.Table<HabitCheck, [number, string]>;
+  habitChecks!: Dexie.Table<HabitCheck, [string, string]>;
   projects!: EntityTable<Project, 'id'>;
   logEntries!: EntityTable<LogEntry, 'id'>;
   subjects!: EntityTable<Subject, 'id'>;
@@ -24,26 +29,85 @@ export class LifeDB extends Dexie {
   learnItems!: EntityTable<LearnItem, 'id'>;
   reviews!: EntityTable<Review, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
+  tombstones!: Dexie.Table<Tombstone, [string, string]>;
 
-  constructor() {
-    super('lifeos');
+  constructor(name = 'lifeos-v2') {
+    super(name);
     this.version(1).stores({
-      habits: '++id, archived, order',
-      habitChecks: '[habitId+date], habitId, date',
-      projects: '++id, type, status',
-      logEntries: '++id, date, projectId, *tags',
-      subjects: '++id, name, category',
-      grades: '++id, subjectId, date',
-      learnItems: '++id, subjectId, status',
-      reviews: '++id, &[period+key]',
+      habits: 'id, archived, order, updatedAt',
+      habitChecks: '[habitId+date], habitId, date, updatedAt',
+      projects: 'id, type, status, updatedAt',
+      logEntries: 'id, date, projectId, *tags, updatedAt',
+      subjects: 'id, name, category, updatedAt',
+      grades: 'id, subjectId, date, updatedAt',
+      learnItems: 'id, subjectId, status, updatedAt',
+      reviews: 'id, &[period+key], updatedAt',
       settings: 'key',
+      tombstones: '[tbl+id], updatedAt',
+    });
+    installSyncHooks(this);
+  }
+}
+
+/** Tables that are synchronised (settings + tombstones stay device-local). */
+export const SYNCED_TABLES = ['habits', 'habitChecks', 'projects', 'logEntries', 'subjects', 'grades', 'learnItems', 'reviews'] as const;
+export type SyncedTable = (typeof SYNCED_TABLES)[number];
+/** Tables included in a backup. */
+export const TABLES = [...SYNCED_TABLES, 'settings'] as const;
+
+/** Stable sync id of a row. habitChecks use their compound key, reviews are unique per period. */
+export function rowId(tbl: SyncedTable, row: Record<string, unknown>): string {
+  if (tbl === 'habitChecks') return `${row.habitId}|${row.date}`;
+  return String(row.id);
+}
+export function keyFromId(tbl: SyncedTable, id: string): string | [string, string] {
+  if (tbl === 'habitChecks') {
+    const i = id.lastIndexOf('|');
+    return [id.slice(0, i), id.slice(i + 1)];
+  }
+  return id;
+}
+
+/** Mark a transaction as applying remote changes, so hooks don't re-stamp or write tombstones. */
+export const REMOTE = Symbol('remote');
+const isRemote = (tx: Transaction) => !!(tx as unknown as Record<symbol, boolean>)[REMOTE];
+export function markRemote(tx: Transaction | null | undefined) {
+  if (tx) (tx as unknown as Record<symbol, boolean>)[REMOTE] = true;
+}
+
+/** Called after any local change to a synced table (used to trigger a debounced sync). */
+let changeListener: (() => void) | null = null;
+export function onLocalChange(fn: (() => void) | null) {
+  changeListener = fn;
+}
+
+function installSyncHooks(db: LifeDB) {
+  for (const tbl of SYNCED_TABLES) {
+    const table = db.table(tbl);
+    table.hook('creating', function (_pk, obj, tx) {
+      if (tbl === 'reviews' && !obj.id) obj.id = `${obj.period}:${obj.key}`;
+      else if (tbl !== 'habitChecks' && !obj.id) obj.id = uuid();
+      if (isRemote(tx)) return;
+      obj.updatedAt = Date.now();
+      tx.on('complete', () => changeListener?.());
+    });
+    table.hook('updating', function (_mods, _pk, _obj, tx) {
+      if (isRemote(tx)) return;
+      tx.on('complete', () => changeListener?.());
+      return { updatedAt: Date.now() };
+    });
+    table.hook('deleting', function (_pk, obj, tx) {
+      if (isRemote(tx)) return;
+      const id = rowId(tbl, obj);
+      const updatedAt = Date.now(); // stamp now: a row re-created later must win over this tombstone
+      tx.on('complete', () => {
+        db.tombstones.put({ tbl, id, updatedAt }).then(() => changeListener?.());
+      });
     });
   }
 }
 
 export const db = new LifeDB();
-
-export const TABLES = ['habits', 'habitChecks', 'projects', 'logEntries', 'subjects', 'grades', 'learnItems', 'reviews', 'settings'] as const;
 
 export async function getSetting<T>(key: string, fallback: T): Promise<T> {
   const s = await db.settings.get(key);

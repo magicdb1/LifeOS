@@ -17,7 +17,7 @@ export default function Log() {
   const projects = useProjects();
   const entries = useLiveQuery(() => db.logEntries.orderBy('date').reverse().toArray(), []);
   const counts = useMemo(() => {
-    const m = new Map<number, { n: number; last: string }>();
+    const m = new Map<string, { n: number; last: string }>();
     for (const e of entries ?? []) {
       if (!e.projectId) continue;
       const c = m.get(e.projectId) ?? { n: 0, last: e.date };

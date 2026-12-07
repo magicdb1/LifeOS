@@ -16,10 +16,10 @@ export function useProjects() {
 }
 
 /** Quick entry box. #tags in text are extracted automatically. */
-export function LogComposer({ projectId, date }: { projectId?: number; date?: string }) {
+export function LogComposer({ projectId, date }: { projectId?: string; date?: string }) {
   const projects = useProjects();
   const [text, setText] = useState('');
-  const [pid, setPid] = useState<number | ''>(projectId ?? '');
+  const [pid, setPid] = useState<string>(projectId ?? '');
   const [mood, setMood] = useState<number | undefined>();
   const [day, setDay] = useState(date ?? today());
 
@@ -43,7 +43,7 @@ export function LogComposer({ projectId, date }: { projectId?: number; date?: st
       <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Was hast du gemacht, gelernt oder dir ausgedacht? #tags möglich" />
       <div className="flex gap-2">
         {projectId === undefined && (
-          <Select value={pid} onChange={(e) => setPid(e.target.value === '' ? '' : Number(e.target.value))} className="flex-1">
+          <Select value={pid} onChange={(e) => setPid(e.target.value)} className="flex-1">
             <option value="">Kein Projekt</option>
             {active.map((p) => (
               <option key={p.id} value={p.id}>

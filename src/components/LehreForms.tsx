@@ -47,8 +47,8 @@ export function SubjectForm({ open, onClose, subject }: { open: boolean; onClose
   );
 }
 
-export function GradeForm({ open, onClose, subjects, grade, subjectId }: { open: boolean; onClose: () => void; subjects: Subject[]; grade?: Grade; subjectId?: number }) {
-  const [sid, setSid] = useState<number | ''>(grade?.subjectId ?? subjectId ?? subjects[0]?.id ?? '');
+export function GradeForm({ open, onClose, subjects, grade, subjectId }: { open: boolean; onClose: () => void; subjects: Subject[]; grade?: Grade; subjectId?: string }) {
+  const [sid, setSid] = useState<string>(grade?.subjectId ?? subjectId ?? subjects[0]?.id ?? '');
   const [value, setValue] = useState(grade?.value.toString() ?? '');
   const [weight, setWeight] = useState(grade?.weight.toString() ?? '1');
   const [date, setDate] = useState(grade?.date ?? today());
@@ -75,7 +75,7 @@ export function GradeForm({ open, onClose, subjects, grade, subjectId }: { open:
       ) : (
         <>
           <Label text="Fach">
-            <Select value={sid} onChange={(e) => setSid(Number(e.target.value))}>
+            <Select value={sid} onChange={(e) => setSid(e.target.value)}>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name} ({s.category})
@@ -126,7 +126,7 @@ export function GradeForm({ open, onClose, subjects, grade, subjectId }: { open:
 const NEXT: Record<LearnItem['status'], LearnItem['status']> = { offen: 'in Arbeit', 'in Arbeit': 'gelernt', gelernt: 'offen' };
 const ICON: Record<LearnItem['status'], string> = { offen: '○', 'in Arbeit': '◐', gelernt: '●' };
 
-export function LearnList({ items, subjects, subjectId }: { items: LearnItem[]; subjects: Subject[]; subjectId?: number }) {
+export function LearnList({ items, subjects, subjectId }: { items: LearnItem[]; subjects: Subject[]; subjectId?: string }) {
   const [title, setTitle] = useState('');
   async function add() {
     if (!title.trim()) return;

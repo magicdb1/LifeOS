@@ -20,7 +20,7 @@ npm run build           # Produktions-Build nach dist/
 2. https://app.netlify.com/drop öffnen und den Ordner `dist` hineinziehen
 3. Die URL auf dem iPhone in **Safari** öffnen → Teilen → **Zum Home-Bildschirm**
 
-**GitHub Pages**: Repo pushen und den Inhalt von `dist/` veröffentlichen (z.B. mit einer Pages-Action). Die App nutzt relative Pfade und Hash-Routing, deshalb läuft sie in jedem Unterordner.
+**Netlify mit GitHub** (empfohlen): Repository in Netlify importieren. `netlify.toml` enthält bereits Build-Befehl und Ausgabeordner, danach wird jeder Push automatisch veröffentlicht.
 
 Updates: neu bauen und hochladen. Die App aktualisiert sich beim nächsten Öffnen selbst. Deine Daten bleiben erhalten.
 
@@ -35,3 +35,16 @@ Lehre → **Importieren**:
 - **Text einfügen**: z.B. aus dem Schulportal kopieren. Erkannt werden Zeilen wie `12.03.2026  Mathematik  Prüfung  5.5` oder eine Fach-Überschrift mit Notenzeilen darunter.
 
 Unbekannte Fächer werden automatisch angelegt, Duplikate übersprungen.
+
+## Synchronisation (Supabase)
+
+Mit Supabase (kostenlos) werden die Daten zwischen iPhone und PC automatisch abgeglichen: beim Öffnen, nach jeder Änderung und jede Minute. Offline geht nichts verloren, die Änderungen werden später hochgeladen. Bei Konflikten gewinnt die neuere Änderung.
+
+Einrichtung (einmalig):
+1. Auf https://supabase.com ein Konto und ein neues Projekt anlegen (Region z.B. Frankfurt/Zürich).
+2. **SQL Editor → New query**: den Inhalt von `supabase/schema.sql` einfügen und **Run** klicken.
+3. **Authentication → Sign In / Providers → Email**: „Confirm email“ ausschalten (einfacher, da nur du die App nutzt). Alternativ unter **Authentication → URL Configuration** die Netlify-Adresse als Site URL eintragen.
+4. **Project Settings → API Keys**: die Project URL und den *publishable/anon* Key in eine Datei `.env` eintragen (Vorlage: `.env.example`). Diese Schlüssel sind öffentlich gedacht. Den Zugriff schützt die Row Level Security, deshalb darf `.env` mit ins Repository.
+5. Pushen. Netlify baut neu. Danach in der App unter **⚙︎ Einstellungen → Synchronisation** ein Konto erstellen bzw. anmelden, auf jedem Gerät mit demselben Konto.
+
+Den **secret/service_role** Key niemals in die App oder ins Repository packen.

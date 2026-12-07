@@ -42,7 +42,7 @@ async function summarize(period: Period, ref: Date) {
     })
     .filter((h) => h.rate !== null);
   const rates = habitStats.map((h) => h.rate!);
-  const projCount = new Map<number, number>();
+  const projCount = new Map<string, number>();
   for (const e of entries) if (e.projectId) projCount.set(e.projectId, (projCount.get(e.projectId) ?? 0) + 1);
   const moods = entries.filter((e) => e.mood).map((e) => e.mood!);
   const newIdeas = projects.filter((p) => p.type === 'idee' && p.createdAt.slice(0, 10) >= a && p.createdAt.slice(0, 10) <= b);
@@ -83,8 +83,8 @@ export default function Review() {
     const empty = !next.wins.trim() && !next.learnings.trim() && !next.focus.trim();
     if (saved) {
       if (empty) await db.reviews.delete(saved.id);
-      else await db.reviews.update(saved.id, { ...next, updatedAt: new Date().toISOString() });
-    } else if (!empty) await db.reviews.add({ period, key, ...next, updatedAt: new Date().toISOString() } as ReviewT);
+      else await db.reviews.update(saved.id, { ...next });
+    } else if (!empty) await db.reviews.add({ period, key, ...next } as ReviewT);
   }
 
   const n = data?.now, p = data?.prev;

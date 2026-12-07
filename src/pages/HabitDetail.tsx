@@ -9,7 +9,7 @@ import { rate, toggleCheck } from '../lib/habits';
 import { fmt, streaks } from '../lib/dates';
 
 export default function HabitDetail() {
-  const id = Number(useParams().id);
+  const id = useParams().id!;
   const nav = useNavigate();
   const habit = useLiveQuery(() => db.habits.get(id), [id]);
   const dates = useLiveQuery(async () => new Set((await db.habitChecks.where('habitId').equals(id).toArray()).map((c) => c.date)), [id]);

@@ -1,10 +1,13 @@
-import { db, TABLES, setSetting } from '../db/schema';
+import { db, TABLES, SYNCED_TABLES, setSetting } from '../db/schema';
 import { today } from './dates';
+import { remapV1, writeTables, type TableData } from './migrate';
 
 export async function exportBackup() {
   const data: Record<string, unknown[]> = {};
   for (const t of TABLES) data[t] = await db.table(t).toArray();
-  const json = JSON.stringify({ app: 'lifeos', version: 1, exportedAt: new Date().toISOString(), data }, null, 2);
+  // device-specific sync state is not part of a backup
+  data.settings = (data.settings as { key: string }[]).filter((s) => !s.key.startsWith('sync.'));
+  const json = JSON.stringify({ app: 'lifeos', version: 2, exportedAt: new Date().toISOString(), data }, null, 2);
   const name = `lifeos-backup-${today()}.json`;
   const file = new File([json], name, { type: 'application/json' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
@@ -25,20 +28,25 @@ export async function exportBackup() {
   return true;
 }
 
-export async function importBackup(file: File) {
-  const parsed = JSON.parse(await file.text());
-  if (parsed?.app !== 'lifeos' || typeof parsed.data !== 'object') throw new Error('Keine gültige LifeOS-Sicherung');
-  await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
-    for (const t of TABLES) {
-      await db.table(t).clear();
-      const rows = parsed.data[t];
-      if (Array.isArray(rows) && rows.length) await db.table(t).bulkAdd(rows);
-    }
+/** Deletes all synced rows through the hooks, so the deletions are synchronised too. */
+async function deleteSyncedRows() {
+  await db.transaction('rw', SYNCED_TABLES.map((t) => db.table(t)), async () => {
+    for (const t of SYNCED_TABLES) await db.table(t).toCollection().delete();
   });
 }
 
+export async function importBackup(file: File) {
+  const parsed = JSON.parse(await file.text());
+  if (parsed?.app !== 'lifeos' || typeof parsed.data !== 'object') throw new Error('Keine gültige LifeOS-Sicherung');
+  let data = parsed.data as TableData;
+  if (parsed.version === 1) data = remapV1(data);
+  // fresh timestamps so restored rows win against other devices
+  for (const t of SYNCED_TABLES) data[t] = (data[t] ?? []).map((r) => ({ ...r, updatedAt: undefined }));
+  data.settings = (data.settings ?? []).filter((s) => !String(s.key).startsWith('sync.'));
+  await deleteSyncedRows();
+  await writeTables(data);
+}
+
 export async function wipeAll() {
-  await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
-    for (const t of TABLES) await db.table(t).clear();
-  });
+  await deleteSyncedRows();
 }

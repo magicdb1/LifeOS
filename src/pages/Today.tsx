@@ -7,6 +7,7 @@ import { LogComposer, LogItem, useProjects } from '../components/LogParts';
 import { toggleCheck, useActiveHabits, useChecks } from '../lib/habits';
 import { fmt, streaks, today } from '../lib/dates';
 import { useSettings } from '../lib/hooks';
+import { useSyncStatus } from '../lib/sync';
 import { useState } from 'react';
 
 function greeting() {
@@ -22,10 +23,11 @@ export default function Today() {
   const entries = useLiveQuery(() => db.logEntries.where('date').equals(t).reverse().sortBy('createdAt'), [t]);
   const hasData = useLiveQuery(async () => (await db.habits.count()) + (await db.logEntries.count()) + (await db.grades.count()) > 0, []);
   const { lastBackup } = useSettings();
-  const [popped, setPopped] = useState<number | null>(null);
+  const sync = useSyncStatus();
+  const [popped, setPopped] = useState<string | null>(null);
 
   const backupDays = lastBackup ? differenceInDays(new Date(), new Date(lastBackup)) : null;
-  const needsBackup = hasData && (backupDays === null || backupDays >= 7);
+  const needsBackup = hasData && !sync.email && (backupDays === null || backupDays >= 7);
   const done = habits?.filter((h) => checks?.get(h.id)?.has(t)).length ?? 0;
 
   return (

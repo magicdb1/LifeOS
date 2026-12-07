@@ -9,7 +9,7 @@ import { HeatmapGrid } from '../components/HeatmapGrid';
 import { fmt } from '../lib/dates';
 
 export default function ProjectDetail() {
-  const id = Number(useParams().id);
+  const id = useParams().id!;
   const nav = useNavigate();
   const project = useLiveQuery(() => db.projects.get(id), [id]);
   const entries = useLiveQuery(() => db.logEntries.where('projectId').equals(id).reverse().sortBy('date'), [id]);

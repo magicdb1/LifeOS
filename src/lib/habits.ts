@@ -3,7 +3,7 @@ import { subDays } from 'date-fns';
 import { db, type Habit } from '../db/schema';
 import { iso } from './dates';
 
-export async function toggleCheck(habitId: number, date: string) {
+export async function toggleCheck(habitId: string, date: string) {
   const existing = await db.habitChecks.get([habitId, date]);
   if (existing) await db.habitChecks.delete([habitId, date]);
   else await db.habitChecks.put({ habitId, date });
@@ -19,7 +19,7 @@ export function useChecks(days?: number) {
   return useLiveQuery(async () => {
     const from = days ? iso(subDays(new Date(), days)) : '0000';
     const rows = await db.habitChecks.where('date').aboveOrEqual(from).toArray();
-    const map = new Map<number, Set<string>>();
+    const map = new Map<string, Set<string>>();
     for (const r of rows) {
       if (!map.has(r.habitId)) map.set(r.habitId, new Set());
       map.get(r.habitId)!.add(r.date);
@@ -29,7 +29,7 @@ export function useChecks(days?: number) {
 }
 
 /** Fraction of active habits done on a date → heat level 0–4. */
-export function totalLevel(habits: Habit[], checks: Map<number, Set<string>>, date: string) {
+export function totalLevel(habits: Habit[], checks: Map<string, Set<string>>, date: string) {
   const relevant = habits.filter((h) => h.createdAt.slice(0, 10) <= date);
   if (!relevant.length) return 0;
   const done = relevant.filter((h) => checks.get(h.id)?.has(date)).length;
