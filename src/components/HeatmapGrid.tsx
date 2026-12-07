@@ -23,7 +23,7 @@ export function HeatmapGrid({ level, days = 90, color, onTap, end, compact = fal
   });
 
   return (
-    <div className="w-full">
+    <div className={compact ? 'w-full max-w-[240px]' : 'w-full'}>
       <div className="grid gap-[3px]" style={{ gridTemplateColumns: `${compact ? '' : '18px '}repeat(${weeks.length}, minmax(0, 1fr))` }}>
         {!compact && <div />}
         {!compact &&
