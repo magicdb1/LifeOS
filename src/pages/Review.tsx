@@ -1,10 +1,10 @@
-import { scrollToTop } from '../lib/scroll';
-import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addMonths, addWeeks, isAfter, parseISO } from 'date-fns';
-import { db, type Review as ReviewT } from '../db/schema';
-import { Card, Label, Page, Segmented, Stat, Textarea } from '../components/ui';
+import { db } from '../db/schema';
+import { useBadges } from '../lib/achievements';
+import { Card, Page, ProgressBar, Segmented, Stat } from '../components/ui';
 import { keyToDate } from '../lib/todos';
 import { iso, periodKey, periodLabel, periodRange, rangeDays, today, type Period } from '../lib/dates';
 import { weightedAverage, gradeColor } from '../lib/grades';
@@ -89,25 +89,6 @@ export default function Review() {
     const [now, prev] = await Promise.all([summarize(period, ref), summarize(period, prevRef)]);
     return { now, prev };
   }, [period, key]);
-  const saved = useLiveQuery(() => db.reviews.where('[period+key]').equals([period, key]).first(), [period, key]);
-  const archive = useLiveQuery(() => db.reviews.filter((r) => r.period === period).toArray(), [period]);
-
-  const [form, setForm] = useState({ wins: '', learnings: '', focus: '' });
-  const typing = useRef(false);
-  // also picks up edits synced from another device, but never while a field is being typed in
-  useEffect(() => {
-    if (typing.current) return;
-    setForm({ wins: saved?.wins ?? '', learnings: saved?.learnings ?? '', focus: saved?.focus ?? '' });
-  }, [saved?.id, saved?.updatedAt, key, period]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function persist(next = form) {
-    const empty = !next.wins.trim() && !next.learnings.trim() && !next.focus.trim();
-    if (saved) {
-      if (empty) await db.reviews.delete(saved.id);
-      else await db.reviews.update(saved.id, { ...next });
-    } else if (!empty) await db.reviews.add({ period, key, ...next } as ReviewT);
-  }
-
   const n = data?.now, p = data?.prev;
   const label = periodLabel(period, ref);
   const t = today();
@@ -188,42 +169,27 @@ export default function Review() {
         </>
       )}
 
-      <Card title="Reflexion">
-        <div className="space-y-3">
-          {([
-            ['wins', 'Was lief gut? 🎉'],
-            ['learnings', 'Was habe ich gelernt? 🧠'],
-            ['focus', period === 'week' ? 'Fokus nächste Woche 🎯' : 'Fokus nächster Monat 🎯'],
-          ] as const).map(([field, text]) => (
-            <Label key={field} text={text}>
-              <Textarea rows={2} value={form[field]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))} onFocus={() => (typing.current = true)} onBlur={() => { typing.current = false; persist(); }} />
-            </Label>
-          ))}
-          <p className="text-xs text-muted">Wird automatisch gespeichert.</p>
+      <BadgesCard />
+    </Page>
+  );
+}
+
+/** Unlocked badges at a glance; tap to see all of them. */
+function BadgesCard() {
+  const badges = useBadges();
+  if (!badges) return null;
+  const unlocked = badges.filter((b) => b.unlocked).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
+  return (
+    <Link to="/erfolge?from=review" className="block">
+      <Card title="🏅 Erfolge" action={<span className="text-sm text-accent">Alle ansehen ›</span>}>
+        <div className="flex items-center gap-3">
+          <span className="text-2xl tracking-wider">{unlocked.slice(0, 6).map((b) => b.emoji).join('') || '🔒'}</span>
+          <span className="ml-auto text-sm tabular-nums text-muted">{unlocked.length}/{badges.length}</span>
+        </div>
+        <div className="mt-2">
+          <ProgressBar value={unlocked.length / badges.length} />
         </div>
       </Card>
-
-      {archive && archive.length > 0 && (
-        <Card title="Archiv">
-          <ul className="-my-2 divide-y divide-line">
-            {[...archive].sort((x, y) => y.key.localeCompare(x.key)).map((r) => (
-              <li key={r.id}>
-                <button
-                  className="w-full py-2 text-left"
-                  onClick={() => {
-                    const d = keyToDate(r.period, r.key);
-                    setRef(d);
-                    scrollToTop();
-                  }}
-                >
-                  <div className={`text-sm ${r.key === key ? 'text-accent' : ''}`}>{periodLabel(r.period, keyToDate(r.period, r.key))}</div>
-                  <div className="truncate text-xs text-muted">{r.wins || r.learnings || r.focus}</div>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-    </Page>
+    </Link>
   );
 }

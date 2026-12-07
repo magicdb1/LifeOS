@@ -1,17 +1,19 @@
 import { useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Card, Page, ProgressBar } from '../components/ui';
 import { announce, useBadges } from '../lib/achievements';
 import { fmt } from '../lib/dates';
 
 export default function Achievements() {
   const badges = useBadges();
+  const [params] = useSearchParams();
   // badges reached via sync or older data: unlock (and announce) them now
   useEffect(() => void announce().catch(() => {}), []);
   if (!badges) return null;
   const done = badges.filter((b) => b.unlocked).length;
 
   return (
-    <Page title="🏅 Erfolge" subtitle={`${done} von ${badges.length} freigeschaltet`} back="/habits">
+    <Page title="🏅 Erfolge" subtitle={`${done} von ${badges.length} freigeschaltet`} back={params.get('from') === 'review' ? '/review' : '/habits'}>
       <Card>
         <ProgressBar value={done / badges.length} />
       </Card>
