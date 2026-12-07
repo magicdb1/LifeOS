@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { TabBar } from './components/TabBar';
+import { Toaster } from './components/Toaster';
 import { applyTheme, useSettings } from './lib/hooks';
 import Today from './pages/Today';
 import Habits from './pages/Habits';
@@ -22,6 +23,17 @@ export default function App() {
     return () => mq.removeEventListener('change', h);
   }, [theme]);
 
+  // A tapped reminder asks the open app to show a page (see public/push-handler.js)
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type === 'open' && typeof e.data.hash === 'string') window.location.hash = e.data.hash;
+    };
+    sw.addEventListener('message', onMsg);
+    return () => sw.removeEventListener('message', onMsg);
+  }, []);
+
   return (
     <HashRouter>
       <Routes>
@@ -37,6 +49,7 @@ export default function App() {
         <Route path="/settings" element={<Settings />} />
       </Routes>
       <TabBar />
+      <Toaster />
     </HashRouter>
   );
 }

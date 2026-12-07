@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addMonths, addWeeks, isAfter, parseISO } from 'date-fns';
 import { db, type Review as ReviewT } from '../db/schema';
@@ -66,8 +67,18 @@ async function summarize(period: Period, ref: Date) {
 }
 
 export default function Review() {
-  const [period, setPeriod] = useState<Period>('week');
-  const [ref, setRef] = useState(new Date());
+  // ?period=month&ref=2026-11-15 — used by the weekly/monthly summary push
+  const [params] = useSearchParams();
+  const [period, setPeriod] = useState<Period>(params.get('period') === 'month' ? 'month' : 'week');
+  const [ref, setRef] = useState(() => {
+    const r = params.get('ref');
+    return r && /^\d{4}-\d{2}-\d{2}$/.test(r) ? parseISO(r) : new Date();
+  });
+  useEffect(() => {
+    const r = params.get('ref');
+    if (params.get('period')) setPeriod(params.get('period') === 'month' ? 'month' : 'week');
+    if (r && /^\d{4}-\d{2}-\d{2}$/.test(r)) setRef(parseISO(r));
+  }, [params]);
   const key = periodKey(period, ref);
   const shift = (n: number) => setRef((r) => (period === 'week' ? addWeeks(r, n) : addMonths(r, n)));
   const isCurrent = key === periodKey(period, new Date());

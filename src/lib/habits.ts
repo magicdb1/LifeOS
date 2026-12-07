@@ -1,13 +1,27 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { subDays } from 'date-fns';
 import { db, type Habit } from '../db/schema';
-import { iso } from './dates';
+import { iso, streaks, today } from './dates';
+import { MILESTONES, milestoneText, toast } from './toast';
 
 export async function toggleCheck(habitId: string, date: string) {
   const existing = await db.habitChecks.get([habitId, date]);
   if (existing) await db.habitChecks.delete([habitId, date]);
-  else await db.habitChecks.put({ habitId, date });
+  else {
+    await db.habitChecks.put({ habitId, date });
+    if (date === today()) celebrate(habitId).catch(() => {});
+  }
   return !existing;
+}
+
+/** 🎉 when today's check completes a 7/14/30/… day streak. */
+async function celebrate(habitId: string) {
+  const [habit, rows] = await Promise.all([db.habits.get(habitId), db.habitChecks.where('habitId').equals(habitId).toArray()]);
+  const { current } = streaks(new Set(rows.map((r) => r.date)));
+  if (habit && MILESTONES.includes(current)) {
+    toast(`🎉 ${current} Tage in Folge: ${habit.emoji} ${habit.name}. ${milestoneText(current)}`, { ms: 6000 });
+    if ('vibrate' in navigator) navigator.vibrate?.([30, 60, 30]);
+  }
 }
 
 export function useActiveHabits() {

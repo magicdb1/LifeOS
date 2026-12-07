@@ -7,6 +7,7 @@ const ROWS: { key: keyof ReminderTimes; label: string; hint: string }[] = [
   { key: 'habit_time', label: '🌱 Habits', hint: 'wenn noch Habits offen sind' },
   { key: 'exam_time', label: '📝 Prüfung morgen', hint: 'am Abend vor einer Prüfung' },
   { key: 'todo_time', label: '📋 Todos am Morgen', hint: 'offene Todos von heute' },
+  { key: 'review_time', label: '📊 Rückblick', hint: 'sonntags die Woche, am 1. den Monat' },
 ];
 
 export function RemindersCard() {
@@ -21,7 +22,7 @@ export function RemindersCard() {
       setSub(s);
       if (s && supabase) {
         const t = await loadTimes(s).catch(() => null);
-        if (t) setTimes(t);
+        if (t) setTimes({ ...DEFAULT_TIMES, ...t });
       }
     });
   }, []);

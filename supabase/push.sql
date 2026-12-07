@@ -27,3 +27,6 @@ create policy "own subscriptions" on public.push_subscriptions
   for all to authenticated
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
+
+-- v2: weekly/monthly summary time (existing devices get 19:00)
+alter table public.push_subscriptions add column if not exists review_time text default '19:00';

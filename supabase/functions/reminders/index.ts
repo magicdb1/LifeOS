@@ -3,7 +3,7 @@
 // Reads the user's synced data from `records` and sends Web Push messages via VAPID.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { buildPushHTTPRequest } from 'npm:@pushforge/builder@2';
-import { examReminder, habitReminder, isDue, localParts, todoReminder, type Kind, type Payload, type Rec } from './logic.ts';
+import { addDays, examReminder, habitReminder, isDue, localParts, reviewRange, reviewSummary, todoReminder, type Kind, type Payload, type Rec } from './logic.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const supa = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -14,7 +14,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-interface Sub { endpoint: string; user_id: string; p256dh: string; auth: string; tz: string; habit_time: string | null; exam_time: string | null; todo_time: string | null; last_sent: Record<string, string> }
+interface Sub { endpoint: string; user_id: string; p256dh: string; auth: string; tz: string; habit_time: string | null; exam_time: string | null; todo_time: string | null; review_time: string | null; last_sent: Record<string, string> }
 
 async function send(sub: Sub, payload: Payload) {
   const { endpoint, headers, body } = await buildPushHTTPRequest({
@@ -38,6 +38,17 @@ async function build(kind: Kind, sub: Sub, today: string, tomorrow: string): Pro
     const [habits, checks] = await Promise.all([records(sub.user_id, 'habits'), records(sub.user_id, 'habitChecks', (q) => q.like('id', `%|${today}`))]);
     return habitReminder(habits, checks);
   }
+  if (kind === 'weekly' || kind === 'monthly') {
+    const range = reviewRange(kind, today);
+    if (!range) return null;
+    const [habits, checks, todos, grades] = await Promise.all([
+      records(sub.user_id, 'habits'),
+      records(sub.user_id, 'habitChecks', (q) => q.gte('data->>date', addDays(range.to, -400)).lte('data->>date', range.to)),
+      records(sub.user_id, 'todos', (q) => q.gte('data->>doneAt', range.from)),
+      records(sub.user_id, 'grades', (q) => q.gte('data->>date', range.from).lte('data->>date', range.to)),
+    ]);
+    return reviewSummary(kind, range, habits, checks, todos, grades);
+  }
   if (kind === 'exams') return examReminder(await records(sub.user_id, 'exams', (q) => q.eq('data->>date', tomorrow)));
   return todoReminder(await records(sub.user_id, 'todos', (q) => q.eq('data->>scope', 'day').lte('data->>period', today)), today);
 }
@@ -48,7 +59,7 @@ async function runSchedule() {
   const sent: string[] = [];
   for (const sub of subs as Sub[]) {
     const { date, tomorrow, minutes } = localParts(new Date(), sub.tz || 'Europe/Zurich');
-    const times: Record<Kind, string | null> = { habits: sub.habit_time, exams: sub.exam_time, todos: sub.todo_time };
+    const times: Record<Kind, string | null> = { habits: sub.habit_time, exams: sub.exam_time, todos: sub.todo_time, weekly: sub.review_time, monthly: sub.review_time };
     const last = { ...(sub.last_sent ?? {}) };
     let changed = false;
     for (const kind of Object.keys(times) as Kind[]) {

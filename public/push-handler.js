@@ -23,9 +23,10 @@ self.addEventListener('notificationclick', (event) => {
   const target = new URL(event.notification.data?.url || './', self.registration.scope).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      const hash = new URL(target).hash || '#/';
       for (const w of wins) {
         if ('focus' in w) {
-          w.navigate?.(target);
+          w.postMessage({ type: 'open', hash });
           return w.focus();
         }
       }

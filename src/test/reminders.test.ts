@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { examReminder, habitReminder, isDue, localParts, todoReminder } from '../../supabase/functions/reminders/logic';
+import { examReminder, habitReminder, isDue, localParts, reviewRange, reviewSummary, todoReminder } from '../../supabase/functions/reminders/logic';
 
 describe('reminder timing', () => {
   it('uses the local time zone', () => {
@@ -41,5 +41,36 @@ describe('reminder messages', () => {
       { tbl: 'todos', id: 'c', data: { title: 'C', scope: 'day', period: '2026-12-07', done: 1 } },
     ];
     expect(todoReminder(todos, '2026-12-07')).toMatchObject({ title: '📋 2 Todos für heute', body: 'A, B (1 überfällig)' });
+  });
+});
+
+describe('weekly and monthly summary', () => {
+  it('only fires on Sundays and on the 1st', () => {
+    expect(reviewRange('weekly', '2026-12-13')).toMatchObject({ from: '2026-12-07', to: '2026-12-13', label: 'Deine Woche (KW 50)' });
+    expect(reviewRange('weekly', '2026-12-12')).toBeNull();
+    expect(reviewRange('monthly', '2027-01-01')).toMatchObject({ from: '2026-12-01', to: '2026-12-31', label: 'Dein Dezember', url: './#/review?period=month&ref=2026-12-01' });
+    expect(reviewRange('monthly', '2026-12-02')).toBeNull();
+  });
+  it('summarises habits, todos, grades and the best streak', () => {
+    const r = reviewRange('weekly', '2026-12-13')!;
+    const habits = [{ tbl: 'habits', id: 'h1', data: { name: 'Lesen', emoji: '📚', createdAt: '2026-11-01T10:00:00Z', archived: 0 } }];
+    const dates = ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+    const checks = dates.map((d) => ({ tbl: 'habitChecks', id: `h1|${d}`, data: { habitId: 'h1', date: d } }));
+    const todos = [
+      { tbl: 'todos', id: 'a', data: { done: 1, doneAt: '2026-12-08T09:00:00Z' } },
+      { tbl: 'todos', id: 'b', data: { done: 1, doneAt: '2026-11-30T09:00:00Z' } },
+      { tbl: 'todos', id: 'c', data: { done: 0 } },
+    ];
+    const grades = [
+      { tbl: 'grades', id: 'g1', data: { date: '2026-12-09', value: 5, weight: 1 } },
+      { tbl: 'grades', id: 'g2', data: { date: '2026-12-10', value: 6, weight: 1 } },
+    ];
+    expect(reviewSummary('weekly', r, habits, checks, todos, grades)).toEqual({
+      title: '📊 Deine Woche (KW 50)',
+      body: '🌱 Habits 100% · ✅ 1 Todo erledigt · 📝 Ø 5.50 aus 2 Noten · 🔥 📚 Lesen 11 Tage in Folge',
+      url: './#/review?period=week&ref=2026-12-13',
+      tag: 'review-weekly',
+    });
+    expect(reviewSummary('weekly', r, [], [], [], [])).toBeNull();
   });
 });

@@ -1,8 +1,8 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { differenceInDays } from 'date-fns';
 import { db } from '../db/schema';
-import { Card, Empty, IconButton, Page, haptic } from '../components/ui';
+import { Card, Empty, IconButton, Page, Sheet, haptic } from '../components/ui';
 import { TodoAdd, TodoItem } from '../components/TodoParts';
 import { ExamsCard } from '../components/Exams';
 import { currentKey, useOverdue, useTodos } from '../lib/todos';
@@ -29,6 +29,9 @@ export default function Today() {
   const { lastBackup } = useSettings();
   const sync = useSyncStatus();
   const [popped, setPopped] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const quickCheck = params.get('check') === 'habits'; // opened from the 21:00 reminder
+  const closeQuick = () => setParams({}, { replace: true });
 
   const backupDays = lastBackup ? differenceInDays(new Date(), new Date(lastBackup)) : null;
   const needsBackup = hasData && !sync.email && (backupDays === null || backupDays >= 7);
@@ -108,6 +111,29 @@ export default function Today() {
           </Link>
         ) : null}
       </Card>
+      <Sheet open={quickCheck && !!habits?.length} onClose={closeQuick} title={done === habits?.length ? '🎉 Alles erledigt!' : 'Noch offen heute'}>
+        <div className="grid gap-2">
+          {habits?.map((h) => {
+            const checked = !!checks?.get(h.id)?.has(t);
+            return (
+              <button
+                key={h.id}
+                onClick={() => {
+                  haptic();
+                  toggleCheck(h.id, t);
+                }}
+                className={`flex items-center gap-3 rounded-2xl p-4 text-left text-lg active:scale-[0.98] ${checked ? 'bg-card2 text-muted' : 'bg-card2'}`}
+              >
+                <span className="text-2xl">{h.emoji}</span>
+                <span className={`flex-1 font-medium ${checked ? 'line-through' : ''}`}>{h.name}</span>
+                <span className="grid h-9 w-9 place-items-center rounded-full border-2 font-bold text-black" style={{ borderColor: h.color, background: checked ? h.color : 'transparent' }}>
+                  {checked ? '✓' : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </Sheet>
     </Page>
   );
 }

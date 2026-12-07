@@ -2,7 +2,7 @@
 
 export interface Rec { tbl: string; id: string; data: Record<string, unknown> }
 export interface Payload { title: string; body: string; url: string; tag: string }
-export type Kind = 'habits' | 'exams' | 'todos';
+export type Kind = 'habits' | 'exams' | 'todos' | 'weekly' | 'monthly';
 
 /** Local date (YYYY-MM-DD), tomorrow and minutes since midnight in a time zone. */
 export function localParts(now: Date, tz: string) {
@@ -34,7 +34,7 @@ export function habitReminder(habits: Rec[], checksToday: Rec[]): Payload | null
   return {
     title: open.length === 1 ? '🌱 1 Habit noch offen' : `🌱 ${open.length} Habits noch offen`,
     body: list(open.map((h) => `${h.data.emoji ?? ''} ${h.data.name}`.trim())),
-    url: './#/',
+    url: './#/?check=habits', // opens the quick check sheet
     tag: 'habits',
   };
 }
@@ -55,4 +55,74 @@ export function todoReminder(dayTodos: Rec[], today: string): Payload | null {
     url: './#/todos',
     tag: 'todos',
   };
+}
+
+// ---------- weekly / monthly summary ----------
+
+export const addDays = (d: string, n: number) => {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+};
+const weekday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay(); // 0 = Sunday
+
+export function isoWeek(d: string) {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); // Thursday of this week
+  const yearStart = Date.UTC(t.getUTCFullYear(), 0, 1);
+  return Math.ceil(((t.getTime() - yearStart) / 86400000 + 1) / 7);
+}
+
+export type ReviewKind = 'weekly' | 'monthly';
+export interface ReviewRange { from: string; to: string; label: string; url: string }
+
+/** Weekly summary on Sundays (Mon–Sun), monthly on the 1st (previous month). Null on other days. */
+export function reviewRange(kind: ReviewKind, today: string): ReviewRange | null {
+  if (kind === 'weekly') {
+    if (weekday(today) !== 0) return null;
+    return { from: addDays(today, -6), to: today, label: `Deine Woche (KW ${isoWeek(today)})`, url: `./#/review?period=week&ref=${today}` };
+  }
+  if (!today.endsWith('-01')) return null;
+  const to = addDays(today, -1);
+  const from = `${to.slice(0, 8)}01`;
+  const month = new Intl.DateTimeFormat('de-CH', { month: 'long', timeZone: 'UTC' }).format(new Date(`${from}T00:00:00Z`));
+  return { from, to, label: `Dein ${month}`, url: `./#/review?period=month&ref=${from}` };
+}
+
+/** checks may reach back further than the range (needed for streaks). */
+export function reviewSummary(kind: ReviewKind, r: ReviewRange, habits: Rec[], checks: Rec[], todos: Rec[], grades: Rec[]): Payload | null {
+  const active = habits.filter((h) => !h.data.archived);
+  const byHabit = new Map<string, Set<string>>();
+  for (const c of checks) {
+    const id = String(c.data.habitId);
+    if (!byHabit.has(id)) byHabit.set(id, new Set());
+    byHabit.get(id)!.add(String(c.data.date));
+  }
+
+  let possible = 0, done = 0, best = { name: '', days: 0 };
+  for (const h of active) {
+    const set = byHabit.get(h.id) ?? new Set<string>();
+    const start = String(h.data.createdAt ?? '').slice(0, 10);
+    for (let d = r.from; d <= r.to; d = addDays(d, 1)) {
+      if (d < start) continue;
+      possible++;
+      if (set.has(d)) done++;
+    }
+    let d = set.has(r.to) ? r.to : addDays(r.to, -1), streak = 0;
+    while (set.has(d)) { streak++; d = addDays(d, -1); }
+    if (streak > best.days) best = { name: `${h.data.emoji ?? ''} ${h.data.name}`.trim(), days: streak };
+  }
+
+  const todosDone = todos.filter((t) => t.data.done && String(t.data.doneAt ?? '').slice(0, 10) >= r.from && String(t.data.doneAt ?? '').slice(0, 10) <= r.to).length;
+  const gs = grades.filter((g) => String(g.data.date) >= r.from && String(g.data.date) <= r.to);
+  const w = gs.reduce((s, g) => s + Number(g.data.weight ?? 1), 0);
+  const avg = w ? gs.reduce((s, g) => s + Number(g.data.value) * Number(g.data.weight ?? 1), 0) / w : null;
+
+  const parts: string[] = [];
+  if (possible) parts.push(`🌱 Habits ${Math.round((done / possible) * 100)}%`);
+  if (todosDone) parts.push(`✅ ${todosDone} ${todosDone === 1 ? 'Todo' : 'Todos'} erledigt`);
+  if (avg !== null) parts.push(`📝 Ø ${avg.toFixed(2)} aus ${gs.length} ${gs.length === 1 ? 'Note' : 'Noten'}`);
+  if (best.days >= 3) parts.push(`🔥 ${best.name} ${best.days} Tage in Folge`);
+  if (!parts.length) return null;
+  return { title: `📊 ${r.label}`, body: parts.join(' · '), url: r.url, tag: `review-${kind}` };
 }

@@ -2,8 +2,8 @@ import { supabase } from './sync';
 
 const VAPID_PUBLIC = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
 
-export interface ReminderTimes { habit_time: string | null; exam_time: string | null; todo_time: string | null }
-export const DEFAULT_TIMES: ReminderTimes = { habit_time: '21:00', exam_time: '18:00', todo_time: '07:30' };
+export interface ReminderTimes { habit_time: string | null; exam_time: string | null; todo_time: string | null; review_time: string | null }
+export const DEFAULT_TIMES: ReminderTimes = { habit_time: '21:00', exam_time: '18:00', todo_time: '07:30', review_time: '19:00' };
 
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!VAPID_PUBLIC;
 export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -55,7 +55,7 @@ export async function updateTimes(sub: PushSubscription, times: ReminderTimes) {
 }
 
 export async function loadTimes(sub: PushSubscription): Promise<ReminderTimes | null> {
-  const { data } = await supabase!.from('push_subscriptions').select('habit_time,exam_time,todo_time').eq('endpoint', sub.endpoint).maybeSingle();
+  const { data } = await supabase!.from('push_subscriptions').select('habit_time,exam_time,todo_time,review_time').eq('endpoint', sub.endpoint).maybeSingle();
   return data as ReminderTimes | null;
 }
 
