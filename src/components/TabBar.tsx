@@ -16,7 +16,7 @@ const tabs = [
 
 export function TabBar() {
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/85 backdrop-blur-xl">
+    <nav className="pb-safe z-40 shrink-0 border-t border-line bg-bg/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-xl">
         {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => `flex flex-1 flex-col items-center gap-0.5 pt-2 text-[11px] font-medium ${isActive ? 'text-accent' : 'text-muted'}`}>

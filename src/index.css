@@ -48,9 +48,18 @@
 }
 
 html,
-body,
-#root {
+body {
   height: 100%;
+  overflow: hidden;
+}
+
+/* App shell: content scrolls inside <main>, the tab bar sits below it. The
+   document itself never scrolls, so the bar is in the same spot on every page. */
+#root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 body {

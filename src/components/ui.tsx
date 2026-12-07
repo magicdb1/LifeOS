@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 export function Page({ title, subtitle, action, back, children }: { title: string; subtitle?: ReactNode; action?: ReactNode; back?: string; children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-xl px-4 pb-28 pt-safe">
+    <div className="mx-auto max-w-xl px-4 pb-8 pt-safe">
       <header className="mb-4 flex items-end justify-between gap-3 pt-2">
         <div className="min-w-0">
           {back && (

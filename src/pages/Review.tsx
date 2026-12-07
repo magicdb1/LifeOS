@@ -1,3 +1,4 @@
+import { scrollToTop } from '../lib/scroll';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -212,7 +213,7 @@ export default function Review() {
                   onClick={() => {
                     const d = keyToDate(r.period, r.key);
                     setRef(d);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    scrollToTop();
                   }}
                 >
                   <div className={`text-sm ${r.key === key ? 'text-accent' : ''}`}>{periodLabel(r.period, keyToDate(r.period, r.key))}</div>

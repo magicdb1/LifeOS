@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { SCROLL_ID } from './lib/scroll';
 import { TabBar } from './components/TabBar';
 import { Toaster } from './components/Toaster';
 import { DialogHost } from './components/DialogHost';
@@ -13,6 +14,15 @@ import SubjectDetail from './pages/SubjectDetail';
 import Import from './pages/Import';
 import Review from './pages/Review';
 import Settings from './pages/Settings';
+
+// The page scrolls inside <main>, not the window: start each page at the top
+function ScrollReset() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.getElementById(SCROLL_ID)?.scrollTo({ top: 0 });
+  }, [pathname]);
+  return null;
+}
 
 export default function App() {
   const { theme } = useSettings();
@@ -37,6 +47,8 @@ export default function App() {
 
   return (
     <HashRouter>
+      <ScrollReset />
+      <main id={SCROLL_ID} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
       <Routes>
         <Route path="/" element={<Today />} />
         <Route path="/habits" element={<Habits />} />
@@ -49,6 +61,7 @@ export default function App() {
         <Route path="/review" element={<Review />} />
         <Route path="/settings" element={<Settings />} />
       </Routes>
+      </main>
       <TabBar />
       <Toaster />
       <DialogHost />

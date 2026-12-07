@@ -1,3 +1,4 @@
+import { scrollToTop } from '../lib/scroll';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { SubjectCategory } from '../db/schema';
@@ -132,7 +133,7 @@ export default function Import() {
           onDone={(m) => {
             setResult(m);
             if (m.startsWith('✅')) setText('');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            scrollToTop();
           }}
         />
       )}
