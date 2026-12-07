@@ -1,6 +1,7 @@
 import { createClient, type Session } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
-import { db, SYNCED_TABLES, getSetting, setSetting, keyFromId, markRemote, onLocalChange, rowId, type SyncedTable } from '../db/schema';
+import { db, SYNCED_TABLES, getSetting, setSetting, keyFromId, markRemote, onLocalChange, rowId, type OutboxEntry, type SyncedTable } from '../db/schema';
+import { observe, stamp } from '../db/clock';
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -27,34 +28,63 @@ export function useSyncStatus() {
 // ---------- push / pull ----------
 const CHUNK = 500;
 
-async function push(userId: string) {
-  const lastPush = await getSetting<number>('sync.lastPush', 0);
-  const records = new Map<string, RemoteRecord>();
-  let maxTs = lastPush;
-  for (const tbl of SYNCED_TABLES) {
-    const rows = await db.table(tbl).where('updatedAt').above(lastPush).toArray();
-    for (const r of rows) {
-      const id = rowId(tbl, r);
-      records.set(`${tbl}\u0000${id}`, { tbl, id, data: r, deleted: false, updated_at: r.updatedAt });
-      maxTs = Math.max(maxTs, r.updatedAt);
+/** Current state of every queued local change: the row, or a delete marker if it is gone. */
+export async function collectOutbox() {
+  const entries = await db.outbox.toArray();
+  const records: RemoteRecord[] = [];
+  const byTable = new Map<SyncedTable, OutboxEntry[]>();
+  for (const e of entries) {
+    if (!byTable.has(e.tbl)) byTable.set(e.tbl, []);
+    byTable.get(e.tbl)!.push(e);
+  }
+  for (const [tbl, list] of byTable) {
+    if (!SYNCED_TABLES.includes(tbl)) continue;
+    const rows = await db.table(tbl).bulkGet(list.map((e) => keyFromId(tbl, e.id)));
+    const tombs = await db.tombstones.bulkGet(list.map((e) => [tbl, e.id] as [string, string]));
+    list.forEach((e, i) => {
+      const row = rows[i];
+      if (row) records.push({ tbl, id: e.id, data: row, deleted: false, updated_at: row.updatedAt ?? stamp() });
+      else records.push({ tbl, id: e.id, data: null, deleted: true, updated_at: tombs[i]?.updatedAt ?? stamp() });
+    });
+  }
+  return { entries, records };
+}
+
+/** Remove uploaded entries, unless the row changed again in the meantime (newer seq). */
+export async function ackOutbox(entries: OutboxEntry[]) {
+  await db.transaction('rw', db.outbox, db.tombstones, async () => {
+    for (const e of entries) {
+      const cur = await db.outbox.get([e.tbl, e.id]);
+      if (cur && cur.seq === e.seq) {
+        await db.outbox.delete([e.tbl, e.id]);
+        await db.tombstones.delete([e.tbl, e.id]);
+      }
     }
+  });
+}
+
+/** Queue local rows for upload (first sign-in on this device; `since` for the one-time migration). */
+export async function enqueueAll(since = 0) {
+  const seq = stamp();
+  const entries: OutboxEntry[] = [];
+  for (const tbl of SYNCED_TABLES) {
+    const rows = since ? await db.table(tbl).where('updatedAt').above(since).toArray() : await db.table(tbl).toArray();
+    for (const r of rows) entries.push({ tbl, id: rowId(tbl, r), seq });
   }
-  const tombs = await db.tombstones.where('updatedAt').above(lastPush).toArray();
-  for (const t of tombs) {
-    const k = `${t.tbl}\u0000${t.id}`;
-    const existing = records.get(k);
-    if (!existing || existing.updated_at < t.updatedAt) records.set(k, { tbl: t.tbl, id: t.id, data: null, deleted: true, updated_at: t.updatedAt });
-    maxTs = Math.max(maxTs, t.updatedAt);
-  }
-  const all = [...records.values()];
-  for (let i = 0; i < all.length; i += CHUNK) {
-    const chunk = all.slice(i, i + CHUNK).map((r) => ({ ...r, user_id: userId }));
+  const tombs = since ? await db.tombstones.where('updatedAt').above(since).toArray() : await db.tombstones.toArray();
+  for (const t of tombs) entries.push({ tbl: t.tbl, id: t.id, seq });
+  await db.outbox.bulkPut(entries);
+}
+
+async function push(userId: string) {
+  const { entries, records } = await collectOutbox();
+  for (let i = 0; i < records.length; i += CHUNK) {
+    const chunk = records.slice(i, i + CHUNK).map((r) => ({ ...r, user_id: userId }));
     const { error } = await supabase!.from('records').upsert(chunk, { onConflict: 'user_id,tbl,id' });
     if (error) throw new Error(error.message);
   }
-  await setSetting('sync.lastPush', maxTs);
-  await db.tombstones.where('updatedAt').belowOrEqual(maxTs).delete();
-  return all.length;
+  await ackOutbox(entries);
+  return records.length;
 }
 
 async function pull() {
@@ -88,6 +118,7 @@ export async function applyRemote(rows: RemoteRecord[]) {
     markRemote(tx);
     for (const r of rows) {
       if (!SYNCED_TABLES.includes(r.tbl)) continue;
+      observe(r.updated_at); // later local edits get a newer stamp, even if this clock is behind
       const table = db.table(r.tbl);
       const key = keyFromId(r.tbl, r.id);
       const local = await table.get(key);
@@ -134,15 +165,28 @@ export async function syncNow() {
   }
 }
 
-async function resetCursors() {
-  await setSetting('sync.lastPush', 0);
+/** Remove all synced data from this device (not from the server). */
+export async function clearLocalData() {
+  const tables = [...SYNCED_TABLES.map((t) => db.table(t)), db.tombstones, db.outbox];
+  await db.transaction('rw', tables, async (tx) => {
+    markRemote(tx); // no tombstones: this must not delete anything in the cloud
+    for (const t of tables) await t.clear();
+  });
   await setSetting('sync.lastPull', null);
 }
+
+/** Pending local changes not uploaded yet. */
+export const pendingChanges = () => db.outbox.count();
 
 /** Starts background sync. Call once on app start. */
 export async function initSync() {
   if (!supabase) return;
   setStatus({ lastSync: await getSetting<string | null>('sync.lastSync', null) });
+  // one-time switch from the old "lastPush" timestamp to the outbox queue
+  if (!(await getSetting<boolean>('sync.outbox', false))) {
+    if (await getSetting<string | null>('sync.user', null)) await enqueueAll(await getSetting<number>('sync.lastPush', 0));
+    await setSetting('sync.outbox', true);
+  }
   const { data } = await supabase.auth.getSession();
   session = data.session;
   setStatus({ state: session ? 'bereit' : 'aus', email: session?.user.email ?? null });
@@ -152,9 +196,13 @@ export async function initSync() {
     session = s;
     setStatus({ email: s?.user.email ?? null, state: s ? 'bereit' : 'aus', error: null });
     if (event === 'SIGNED_IN' && s && s.user.id !== prevUser) {
-      // first login on this device (or another account): upload everything local, download everything remote
-      if ((await getSetting<string | null>('sync.user', null)) !== s.user.id) {
-        await resetCursors();
+      const known = await getSetting<string | null>('sync.user', null);
+      if (known !== s.user.id) {
+        // data kept from a different account must not end up in this one
+        if (known) await clearLocalData();
+        // first login on this device: upload what is here, download everything
+        else await enqueueAll();
+        await setSetting('sync.lastPull', null);
         await setSetting('sync.user', s.user.id);
       }
       setTimeout(syncNow, 0);
@@ -180,10 +228,21 @@ export async function signUp(email: string, password: string) {
   if (error) throw new Error(translate(error.message));
   return { needsConfirmation: !data.session };
 }
-export async function signOut() {
+/**
+ * keepData: data stays on this device for the same account (a different account signing in later
+ * starts empty). Otherwise everything is uploaded first, then removed from this device.
+ */
+export async function signOut(keepData: boolean) {
+  await syncNow();
+  if (!keepData && (await pendingChanges()) > 0) {
+    throw new Error('Es sind noch Änderungen nicht hochgeladen. Verbinde dich mit dem Internet und versuche es nochmal.');
+  }
   await supabase!.auth.signOut();
-  await setSetting('sync.user', null);
-  await resetCursors();
+  if (!keepData) {
+    await clearLocalData();
+    await setSetting('sync.user', null);
+    await setSetting('sync.lastSync', null);
+  }
 }
 
 function translate(msg: string) {

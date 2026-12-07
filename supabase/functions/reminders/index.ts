@@ -27,10 +27,18 @@ async function send(sub: Sub, payload: Payload) {
   return res.status;
 }
 
+const PAGE = 1000; // Supabase returns at most 1000 rows per request
+
 async function records(userId: string, tbl: string, filter: (q: any) => any = (q) => q): Promise<Rec[]> {
-  const { data, error } = await filter(supa.from('records').select('tbl,id,data').eq('user_id', userId).eq('tbl', tbl).eq('deleted', false));
-  if (error) throw error;
-  return data as Rec[];
+  const all: Rec[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await filter(supa.from('records').select('tbl,id,data').eq('user_id', userId).eq('tbl', tbl).eq('deleted', false))
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...(data as Rec[]));
+    if (data.length < PAGE) return all;
+  }
 }
 
 async function build(kind: Kind, sub: Sub, today: string, tomorrow: string): Promise<Payload | null> {

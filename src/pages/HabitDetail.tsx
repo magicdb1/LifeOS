@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
 import { Button, Card, Page, Stat, haptic } from '../components/ui';
+import { confirmDialog } from '../lib/dialog';
 import { HeatmapGrid } from '../components/HeatmapGrid';
 import { HabitForm } from '../components/HabitForm';
 import { rate, toggleCheck } from '../lib/habits';
@@ -20,7 +21,7 @@ export default function HabitDetail() {
   const s = streaks(dates);
 
   async function remove() {
-    if (!confirm(`„${habit!.name}“ und alle Einträge endgültig löschen?`)) return;
+    if (!(await confirmDialog(`„${habit!.name}“ löschen?`, 'Das Habit und alle Einträge werden endgültig gelöscht. Wenn du es nur pausieren willst, archiviere es stattdessen.'))) return;
     await db.transaction('rw', db.habits, db.habitChecks, async () => {
       await db.habitChecks.where('habitId').equals(id).delete();
       await db.habits.delete(id);

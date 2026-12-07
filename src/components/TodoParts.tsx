@@ -29,8 +29,7 @@ export async function deleteTodoWithUndo(todo: Todo) {
     action: {
       label: 'Rückgängig',
       run: async () => {
-        await db.todos.put(todo); // re-created rows get a newer timestamp, so they win over the tombstone
-        await db.tombstones.delete(['todos', todo.id]);
+        await db.todos.put(todo); // gets a newer timestamp, so it wins over the delete on other devices
       },
     },
   });

@@ -73,7 +73,7 @@ export function Label({ text, children }: { text: string; children: ReactNode })
   );
 }
 
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Sheet({ open, onClose, title, children, closeLabel = 'Fertig' }: { open: boolean; onClose: () => void; title: string; children: ReactNode; closeLabel?: string }) {
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -90,7 +90,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold">{title}</h3>
           <button onClick={onClose} className="text-sm text-accent">
-            Fertig
+            {closeLabel}
           </button>
         </div>
         <div className="space-y-3 pb-4">{children}</div>

@@ -1,5 +1,6 @@
-import Dexie, { type EntityTable, type Transaction } from 'dexie';
+import Dexie, { type DBCore, type DBCoreMutateRequest, type DBCoreTransaction, type EntityTable, type Middleware, type Transaction } from 'dexie';
 import { uuid } from '../lib/uuid';
+import { stamp } from './clock';
 
 /** Every synced row carries `updatedAt` (ms since epoch), stamped automatically by hooks below. */
 interface Synced { updatedAt?: number }
@@ -26,6 +27,8 @@ export interface LearnItem extends Synced { id: string; title: string; subjectId
 export interface Review extends Synced { id: string; period: 'week' | 'month'; key: string; wins: string; learnings: string; focus: string; updatedAtIso?: string }
 export interface Setting { key: string; value: unknown }
 export interface Tombstone { tbl: SyncedTable; id: string; updatedAt: number }
+/** A local change waiting to be uploaded. `seq` detects a newer change made while uploading. */
+export interface OutboxEntry { tbl: SyncedTable; id: string; seq: number }
 
 export class LifeDB extends Dexie {
   habits!: EntityTable<Habit, 'id'>;
@@ -41,6 +44,7 @@ export class LifeDB extends Dexie {
   exams!: EntityTable<Exam, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
   tombstones!: Dexie.Table<Tombstone, [string, string]>;
+  outbox!: Dexie.Table<OutboxEntry, [string, string]>;
 
   constructor(name = 'lifeos-v2') {
     super(name);
@@ -59,7 +63,9 @@ export class LifeDB extends Dexie {
     this.version(2).stores({ categories: 'id, name, order, updatedAt' });
     this.version(3).stores({ todos: 'id, [scope+period], period, done, updatedAt' });
     this.version(4).stores({ exams: 'id, date, subjectId, updatedAt' });
+    this.version(5).stores({ outbox: '[tbl+id]' });
     installSyncHooks(this);
+    this.use(outboxMiddleware);
   }
 }
 
@@ -82,11 +88,78 @@ export function keyFromId(tbl: SyncedTable, id: string): string | [string, strin
   return id;
 }
 
-/** Mark a transaction as applying remote changes, so hooks don't re-stamp or write tombstones. */
+function idFromKey(tbl: string, key: unknown): string {
+  return tbl === 'habitChecks' && Array.isArray(key) ? key.join('|') : String(key);
+}
+
+/** Mark a transaction as applying remote changes, so hooks don't re-stamp and nothing is queued for upload. */
 export const REMOTE = Symbol('remote');
-const isRemote = (tx: Transaction) => !!(tx as unknown as Record<symbol, boolean>)[REMOTE];
+type Flagged = Record<symbol, boolean>;
+const isRemote = (tx: Transaction) => !!(tx as unknown as Flagged)[REMOTE];
 export function markRemote(tx: Transaction | null | undefined) {
-  if (tx) (tx as unknown as Record<symbol, boolean>)[REMOTE] = true;
+  if (!tx) return;
+  (tx as unknown as Flagged)[REMOTE] = true;
+  const idb = (tx as unknown as { idbtrans?: object }).idbtrans;
+  if (idb) (idb as Flagged)[REMOTE] = true; // seen by the middleware below
+}
+
+const SYNCED = new Set<string>(['habits', 'habitChecks', 'projects', 'logEntries', 'subjects', 'grades', 'learnItems', 'reviews', 'categories', 'todos', 'exams']);
+
+/**
+ * Low-level middleware: every local write to a synced table also records an outbox entry
+ * (and a tombstone for deletes) in the SAME IndexedDB transaction, so nothing is lost if the
+ * app is closed mid-way, and downloaded rows are never queued for re-upload.
+ * Sits below the hooks (level 2), so ids are already assigned.
+ */
+const outboxMiddleware: Middleware<DBCore> = {
+  stack: 'dbcore',
+  name: 'LifeOSOutbox',
+  level: 1.5,
+  create(down) {
+    return {
+      ...down,
+      transaction(stores, mode, options) {
+        if (mode === 'readwrite' && stores.some((s) => SYNCED.has(s))) stores = [...new Set([...stores, 'outbox', 'tombstones'])];
+        return down.transaction(stores, mode, options);
+      },
+      table(name) {
+        const table = down.table(name);
+        if (!SYNCED.has(name)) return table;
+        return {
+          ...table,
+          async mutate(req: DBCoreMutateRequest) {
+            if ((req.trans as unknown as Flagged)[REMOTE]) return table.mutate(req);
+            let ids: string[] = [];
+            let deleted = false;
+            if (req.type === 'add' || req.type === 'put') {
+              ids = req.values?.length ? req.values.map((v) => rowId(name as SyncedTable, v)) : (req.keys ?? []).map((k) => idFromKey(name, k));
+            } else if (req.type === 'delete') {
+              ids = req.keys.map((k) => idFromKey(name, k));
+              deleted = true;
+            } else if (req.type === 'deleteRange') {
+              const res = await table.query({ trans: req.trans, values: false, query: { index: table.schema.primaryKey, range: req.range } });
+              ids = res.result.map((k) => idFromKey(name, k));
+              deleted = true;
+            }
+            const result = await table.mutate(req);
+            if (ids.length) await queue(down, req.trans, name, ids, deleted);
+            return result;
+          },
+        };
+      },
+    };
+  },
+};
+
+async function queue(down: DBCore, trans: DBCoreTransaction, tbl: string, ids: string[], deleted: boolean) {
+  // looked up per write: while upgrading from an older version the outbox table does not exist yet
+  if (!down.schema.tables.some((t) => t.name === 'outbox')) return;
+  const outbox = down.table('outbox');
+  const tombs = down.table('tombstones');
+  const ts = stamp();
+  await outbox.mutate({ type: 'put', trans, values: ids.map((id) => ({ tbl, id, seq: ts })) });
+  if (deleted) await tombs.mutate({ type: 'put', trans, values: ids.map((id) => ({ tbl, id, updatedAt: ts })) });
+  else await tombs.mutate({ type: 'delete', trans, keys: ids.map((id) => [tbl, id]) }); // re-created: forget the old delete
 }
 
 /** Called after any local change to a synced table (used to trigger a debounced sync). */
@@ -102,21 +175,17 @@ function installSyncHooks(db: LifeDB) {
       if (tbl === 'reviews' && !obj.id) obj.id = `${obj.period}:${obj.key}`;
       else if (tbl !== 'habitChecks' && !obj.id) obj.id = uuid();
       if (isRemote(tx)) return;
-      obj.updatedAt = Date.now();
+      obj.updatedAt = stamp();
       tx.on('complete', () => changeListener?.());
     });
     table.hook('updating', function (_mods, _pk, _obj, tx) {
       if (isRemote(tx)) return;
       tx.on('complete', () => changeListener?.());
-      return { updatedAt: Date.now() };
+      return { updatedAt: stamp() };
     });
-    table.hook('deleting', function (_pk, obj, tx) {
+    table.hook('deleting', function (_pk, _obj, tx) {
       if (isRemote(tx)) return;
-      const id = rowId(tbl, obj);
-      const updatedAt = Date.now(); // stamp now: a row re-created later must win over this tombstone
-      tx.on('complete', () => {
-        db.tombstones.put({ tbl, id, updatedAt }).then(() => changeListener?.());
-      });
+      tx.on('complete', () => changeListener?.()); // tombstone + outbox are written by the middleware
     });
   }
 }

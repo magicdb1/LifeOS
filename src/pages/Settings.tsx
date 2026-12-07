@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, setSetting } from '../db/schema';
 import { Button, Card, Label, Page, Segmented } from '../components/ui';
+import { confirmDialog } from '../lib/dialog';
 import { exportBackup, importBackup, wipeAll } from '../lib/backup';
 import { useSettings, type Theme } from '../lib/hooks';
 import { SyncCard } from '../components/SyncCard';
@@ -30,7 +31,7 @@ export default function Settings() {
 
   async function doImport(f?: File) {
     if (!f) return;
-    if (!confirm('Alle aktuellen Daten werden durch das Backup ersetzt. Fortfahren?')) return;
+    if (!(await confirmDialog('Backup wiederherstellen?', 'Alle aktuellen Daten werden durch das Backup ersetzt.', 'Wiederherstellen'))) return;
     try {
       await importBackup(f);
       setMsg('✅ Backup wiederhergestellt.');
@@ -40,8 +41,7 @@ export default function Settings() {
   }
 
   async function doWipe() {
-    if (!confirm('Wirklich ALLE Daten löschen? Bei aktiver Synchronisation werden sie auch auf deinen anderen Geräten gelöscht. Das kann nicht rückgängig gemacht werden.')) return;
-    if (!confirm('Ganz sicher? Hast du ein Backup?')) return;
+    if (!(await confirmDialog('Wirklich ALLE Daten löschen?', 'Bei aktiver Synchronisation werden sie auch auf deinen anderen Geräten gelöscht. Das kann nicht rückgängig gemacht werden. Mach vorher ein Backup, wenn du unsicher bist.', 'Alles endgültig löschen'))) return;
     await wipeAll();
     setMsg('Alle Daten gelöscht.');
   }

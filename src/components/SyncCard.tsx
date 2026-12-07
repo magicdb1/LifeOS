@@ -1,6 +1,19 @@
 import { useState } from 'react';
 import { Button, Card, Input, Label } from './ui';
 import { signIn, signOut, signUp, supabase, syncNow, useSyncStatus } from '../lib/sync';
+import { currentSubscription, disablePush } from '../lib/push';
+import { choose } from '../lib/dialog';
+
+async function askSignOut() {
+  const choice = await choose('Abmelden', 'Deine Daten bleiben in der Cloud. Die Erinnerungen werden für dieses Gerät ausgeschaltet.', [
+    { label: 'Abmelden und Daten von diesem Gerät entfernen', value: 'clear' as const, variant: 'danger' },
+    { label: 'Abmelden, Daten auf dem Gerät behalten', value: 'keep' as const, variant: 'secondary' },
+  ]);
+  if (!choice) return;
+  const sub = await currentSubscription();
+  if (sub) await disablePush(sub).catch(() => {}); // while still signed in (row belongs to this account)
+  await signOut(choice === 'keep');
+}
 import { fmt } from '../lib/dates';
 
 const STATE_TEXT = { aus: 'nicht angemeldet', bereit: 'synchron ✅', 'läuft': 'synchronisiere …', fehler: 'Fehler ⚠️', offline: 'offline – wird später synchronisiert' };
@@ -81,11 +94,10 @@ export function SyncCard() {
         <Button disabled={s.state === 'läuft'} onClick={() => syncNow()}>
           Jetzt synchronisieren
         </Button>
-        <Button variant="secondary" disabled={busy} onClick={() => run(signOut)}>
+        <Button variant="secondary" disabled={busy} onClick={() => run(askSignOut)}>
           Abmelden
         </Button>
       </div>
-      <p className="mt-2 text-xs text-muted">Abmelden behält die Daten auf diesem Gerät.</p>
     </Card>
   );
 }

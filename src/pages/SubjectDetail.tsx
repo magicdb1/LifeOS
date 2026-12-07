@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { db, type Grade } from '../db/schema';
 import { Button, Card, Empty, Page, Stat } from '../components/ui';
+import { confirmDialog } from '../lib/dialog';
 import { GradeForm, LearnList, SubjectForm } from '../components/LehreForms';
 import { ExamsCard } from '../components/Exams';
 import { formatGrade, gradeColor, roundGrade, weightedAverage } from '../lib/grades';
@@ -32,7 +33,7 @@ export default function SubjectDetail() {
   const needed = target !== null ? (target - 0.25) * (sumW + 1) - sumV : null;
 
   async function remove() {
-    if (!confirm(`Fach „${subject!.name}“ inkl. ${grades!.length} Noten löschen?`)) return;
+    if (!(await confirmDialog(`„${subject!.name}“ löschen?`, `Das Fach und ${grades!.length} ${grades!.length === 1 ? 'Note' : 'Noten'} werden endgültig gelöscht.`))) return;
     await db.transaction('rw', [db.subjects, db.grades, db.learnItems, db.exams], async () => {
       await db.exams.where('subjectId').equals(id).modify({ subjectId: undefined });
       await db.grades.where('subjectId').equals(id).delete();

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { TabBar } from './components/TabBar';
 import { Toaster } from './components/Toaster';
+import { DialogHost } from './components/DialogHost';
 import { applyTheme, useSettings } from './lib/hooks';
 import Today from './pages/Today';
 import Habits from './pages/Habits';
@@ -50,6 +51,7 @@ export default function App() {
       </Routes>
       <TabBar />
       <Toaster />
+      <DialogHost />
     </HashRouter>
   );
 }
