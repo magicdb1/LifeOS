@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { addMonths, addWeeks, isAfter, parseISO } from 'date-fns';
 import { db } from '../db/schema';
 import { useBadges } from '../lib/achievements';
+import { InsightsCard } from '../components/Insights';
 import { Card, Page, ProgressBar, Segmented, Stat } from '../components/ui';
 import { keyToDate } from '../lib/todos';
 import { iso, periodKey, periodLabel, periodRange, rangeDays, today, type Period } from '../lib/dates';
@@ -169,6 +170,13 @@ export default function Review() {
         </>
       )}
 
+      {period === 'month' && (
+        <Link to={`/recap?month=${key}`} className="block rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-900 p-4 text-white active:scale-[0.99]">
+          <div className="text-lg font-bold">🎬 Recap ansehen</div>
+          <div className="text-sm text-white/80">{label} als Story, mit Bild zum Teilen</div>
+        </Link>
+      )}
+      <InsightsCard max={3} />
       <BadgesCard />
     </Page>
   );

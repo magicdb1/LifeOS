@@ -6,11 +6,12 @@ import { heatmapWeeks, today, fmt } from '../lib/dates';
 const DAY_LABELS = ['Mo', '', 'Mi', '', 'Fr', '', 'So'];
 const OPACITY = [0, 0.35, 0.55, 0.78, 1];
 
-export type DayMark = 'frozen' | 'urlaub' | 'krank' | undefined;
+export type DayMark = 'frozen' | 'urlaub' | 'krank' | 'schild' | undefined;
 const MARK = {
   frozen: { icon: '❄', label: '❄️ Freeze', bg: '#7dd3fc55' },
   urlaub: { icon: '🌴', label: '🌴 Urlaub', bg: '#a3a3a333' },
   krank: { icon: '🤒', label: '🤒 Krank', bg: '#a3a3a333' },
+  schild: { icon: '🛡', label: '🛡️ Schild', bg: '#7dd3fc33' },
 };
 
 /**

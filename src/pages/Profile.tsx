@@ -1,15 +1,14 @@
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { YearPixels } from '../components/YearPixels';
-import { avatarById } from '../lib/shop';
-import { useSettings } from '../lib/hooks';
+import { InsightsCard, RecordsCard } from '../components/Insights';
+import { Avatar } from '../components/Avatar';
 import { Card, Page, ProgressBar, Stat } from '../components/ui';
 import { announce, MAX_LEVEL, useProfile, XP_CHECK, XP_TODO, GRADE_XP, levelTitle, type BadgeState } from '../lib/achievements';
 import { fmt } from '../lib/dates';
 
 export default function Profile() {
   const profile = useProfile();
-  const avatar = avatarById(useSettings().avatar);
   const [params] = useSearchParams();
   // badges or levels reached via sync or older data: unlock (and announce) them now
   useEffect(() => void announce().catch(() => {}), []);
@@ -22,9 +21,8 @@ export default function Profile() {
     <Page title="Profil" subtitle={stats.since ? `dabei seit ${fmt(stats.since)}` : undefined} back={params.get('from') === 'review' ? '/review' : '/'}>
       <Card>
         <div className="flex items-center gap-4">
-          <Link to="/shop" className="relative grid h-20 w-20 shrink-0 place-items-center rounded-full border-4 border-accent bg-accent/15 text-4xl" aria-label="Avatar ändern">
-            {avatar.emoji}
-            <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-accent px-2 py-0.5 text-xs font-bold leading-none tabular-nums text-black">Lvl {lvl.level}</span>
+          <Link to="/shop" aria-label="Avatar ändern">
+            <Avatar size={80} badge={`Lvl ${lvl.level}`} />
           </Link>
           <div className="min-w-0 flex-1">
             <div className="text-xl font-bold">{lvl.title}</div>
@@ -52,6 +50,7 @@ export default function Profile() {
           <XpRow icon="📋" text={`Todo erledigt · ${XP_TODO} XP`} value={xp.todos} />
           <XpRow icon="🎓" text={`Note · 6 = ${GRADE_XP[0][1]} XP … unter 4 = ${GRADE_XP.at(-1)![1]} XP`} value={xp.grades} />
           <XpRow icon="🏅" text="Erfolge · 25–2000 XP" value={xp.badges} />
+          {xp.boost > 0 && <XpRow icon="⚡" text="Booster-Bonus (doppelte XP)" value={xp.boost} />}
         </ul>
       </Card>
 
@@ -71,6 +70,13 @@ export default function Profile() {
         <Stat label="Todos erledigt" value={stats.todosDone} />
       </div>
 
+      <Link to="/recap" className="block rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-900 p-4 text-white active:scale-[0.99]">
+        <div className="text-lg font-bold">🎬 Monats-Recap</div>
+        <div className="text-sm text-white/80">Dein letzter Monat als Story</div>
+      </Link>
+
+      <InsightsCard />
+      <RecordsCard />
       <YearPixels />
 
       <Card title="🏅 Erfolge" action={<span className="text-sm tabular-nums text-muted">{unlocked}/{badges.length}</span>}>

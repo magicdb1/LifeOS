@@ -101,3 +101,16 @@ select {
 .animate-slide-up {
   animation: slide-up 0.22s ease-out;
 }
+
+/* monthly recap: story progress bar and slide entrance */
+@keyframes grow {
+  from { width: 0; }
+  to { width: 100%; }
+}
+@keyframes recap-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.animate-recap-in {
+  animation: recap-in 0.35s ease-out;
+}

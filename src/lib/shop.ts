@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, setSetting, type Habit, type Purchase } from '../db/schema';
-import { streaks, today } from './dates';
+import { addDays, parseISO } from 'date-fns';
+import { iso, streaks, today } from './dates';
 import { MAX_FREEZES } from '../../supabase/functions/reminders/logic';
 
-/** Spend XP: freezes, accent colour themes and profile avatars. The level never goes down by spending. */
+/** Spend XP: freezes, shields, boosters, colours, avatars and frames. The level never goes down by spending. */
 export const FREEZE_COST = 400;
 
 export interface Theme { id: string; name: string; dark: string; light: string; cost: number; level: number }
@@ -35,7 +36,7 @@ export const AVATARS: Avatar[] = [
 /** Item ids bought so far (free items are always owned), live. */
 export function useOwned() {
   return useLiveQuery(async () => {
-    const owned = new Set<string>([...THEMES, ...AVATARS].filter((i) => i.cost === 0).map((i) => i.id));
+    const owned = new Set<string>([...THEMES, ...AVATARS, ...FRAMES].filter((i) => i.cost === 0).map((i) => i.id));
     for (const p of await db.purchases.toArray()) owned.add(p.item);
     return owned;
   }, []);
@@ -49,19 +50,69 @@ export async function canBuyFreeze(habit: Habit) {
   return freezesHeld(habit, new Set(rows.map((r) => r.date))) < MAX_FREEZES;
 }
 
-/** Records the purchase (and for a freeze the bought day on the habit) in one transaction. */
+// ---------- one-off items: shield and booster ----------
+
+/** 🛡️ Protects one habit for 7 days from today on (stored as a pause with reason 'schild'). */
+export const SHIELD = { id: 'shield', cost: 600, level: 8, days: 7 };
+/** ⚡ Habit and todo XP count double on 3 days from the day it is bought. */
+export const BOOSTER = { id: 'booster', cost: 150, level: 5, days: 3 };
+
+const plus = (d: string, n: number) => iso(addDays(parseISO(d), n));
+
+/** The shield protecting a habit on `d`, if any. */
+export const shieldOn = (habit: Pick<Habit, 'pauses'>, d = today()) => habit.pauses?.find((p) => p.reason === 'schild' && p.from <= d && d <= p.to);
+
+/** Every day a bought XP booster ran. */
+export function boostDaysOf(purchases: Purchase[]) {
+  const days = new Set<string>();
+  for (const p of purchases) if (p.item === BOOSTER.id) for (let i = 0; i < BOOSTER.days; i++) days.add(plus(iso(new Date(p.at)), i));
+  return days;
+}
+
+/** The last day of the booster running today, or null. */
+export async function boosterUntil() {
+  const days = boostDaysOf(await db.purchases.where('item').equals(BOOSTER.id).toArray());
+  let d = today();
+  if (!days.has(d)) return null;
+  while (days.has(plus(d, 1))) d = plus(d, 1);
+  return d;
+}
+
+/**
+ * Records the purchase in one transaction: a freeze adds a bought day to the habit, a shield a
+ * 7-day 'schild' pause; colours, avatars and frames are bought once.
+ */
 export async function buy(item: { id: string; cost: number }, balance: number, habit?: Habit) {
   if (item.cost > balance) throw new Error('Zu wenig XP');
   const t = today();
   await db.transaction('rw', db.purchases, db.habits, async () => {
-    if (habit) {
-      const fresh = await db.habits.get(habit.id);
+    if (item.id === 'freeze' || item.id === SHIELD.id) {
+      const fresh = habit && (await db.habits.get(habit.id));
       if (!fresh) throw new Error('Habit nicht gefunden');
-      await db.habits.update(habit.id, { boughtFreezes: [...(fresh.boughtFreezes ?? []), t] });
+      if (item.id === 'freeze') await db.habits.update(fresh.id, { boughtFreezes: [...(fresh.boughtFreezes ?? []), t] });
+      else {
+        if (shieldOn(fresh, t)) throw new Error('Für dieses Habit läuft schon ein Schild');
+        await db.habits.update(fresh.id, { pauses: [...(fresh.pauses ?? []), { from: t, to: plus(t, SHIELD.days - 1), reason: 'schild' as const }] });
+      }
+    } else if (item.id === BOOSTER.id) {
+      if (boostDaysOf(await db.purchases.where('item').equals(BOOSTER.id).toArray()).has(t)) throw new Error('Es läuft schon ein Booster');
     } else if (await db.purchases.where('item').equals(item.id).count()) return; // already owned
     await db.purchases.add({ item: item.id, cost: item.cost, at: new Date().toISOString(), habitId: habit?.id } as Purchase);
   });
 }
+
+// ---------- profile frames ----------
+
+export interface Frame { id: string; name: string; background: string; cost: number; level: number }
+export const FRAMES: Frame[] = [
+  { id: 'frame-none', name: 'Standard', background: 'var(--accent)', cost: 0, level: 1 },
+  { id: 'frame-silber', name: 'Silber', background: 'linear-gradient(135deg, #f5f5f5, #9ca3af, #e5e7eb, #6b7280)', cost: 250, level: 4 },
+  { id: 'frame-gold', name: 'Gold', background: 'linear-gradient(135deg, #fff3b0, #e3b341, #b7791f, #ffd700)', cost: 800, level: 10 },
+  { id: 'frame-regenbogen', name: 'Regenbogen', background: 'conic-gradient(#ff7b72, #ffa657, #e3b341, #39d353, #58a6ff, #d2a8ff, #f778ba, #ff7b72)', cost: 1500, level: 15 },
+  { id: 'frame-feuer', name: 'Feuer', background: 'conic-gradient(#7c2d12, #ea580c, #facc15, #ea580c, #b91c1c, #7c2d12)', cost: 2500, level: 20 },
+];
+export const equipFrame = (id: string) => setSetting('frame', id);
+export const frameById = (id: string | null | undefined) => FRAMES.find((f) => f.id === id) ?? FRAMES[0];
 
 export const equipTheme = (id: string) => setSetting('accentTheme', id);
 export const equipAvatar = (id: string) => setSetting('avatar', id);

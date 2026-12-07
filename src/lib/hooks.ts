@@ -6,9 +6,9 @@ import type { Rounding } from './grades';
 import { themeById } from './shop';
 
 export type Theme = 'system' | 'dark' | 'light';
-/** `accentTheme` / `avatar`: ids of items from the XP shop (see lib/shop.ts). */
-export interface Settings { rounding: Rounding; theme: Theme; lastBackup: string | null; passMark: number; accentTheme: string | null; avatar: string | null }
-const DEFAULTS: Settings = { rounding: 0.5, theme: 'system', lastBackup: null, passMark: 4, accentTheme: null, avatar: null };
+/** `accentTheme` / `avatar` / `frame`: ids of items from the XP shop (see lib/shop.ts). */
+export interface Settings { rounding: Rounding; theme: Theme; lastBackup: string | null; passMark: number; accentTheme: string | null; avatar: string | null; frame: string | null }
+const DEFAULTS: Settings = { rounding: 0.5, theme: 'system', lastBackup: null, passMark: 4, accentTheme: null, avatar: null, frame: null };
 
 export function useSettings(): Settings {
   const rows = useLiveQuery(() => db.settings.toArray(), []);

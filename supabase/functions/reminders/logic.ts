@@ -102,7 +102,8 @@ export const FREEZE_EVERY = 21;
 export const MAX_FREEZES = 2;
 
 /** A break for a habit (vacation or sick), both days included. */
-export interface Pause { from: string; to: string; reason: 'urlaub' | 'krank' }
+/** `schild`: a streak shield bought in the XP shop, works like a pause. */
+export interface Pause { from: string; to: string; reason: 'urlaub' | 'krank' | 'schild' }
 /** `boughtFreezes`: dates freezes were bought in the XP shop (one entry per freeze). */
 export interface StreakOptions { restDays?: number; pauses?: Pause[]; boughtFreezes?: string[] }
 

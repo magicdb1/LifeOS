@@ -4,6 +4,7 @@ import { db, type Habit } from '../db/schema';
 import { iso, streaks, today } from './dates';
 import { pauseOn } from '../../supabase/functions/reminders/logic';
 import { toast } from './toast';
+import { boostDaysOf } from './shop';
 import { confetti } from './confetti';
 
 /** Badges are worked out from the data; once reached they stay unlocked (kept in settings). */
@@ -12,7 +13,11 @@ export interface BadgeState extends Badge { unlocked: boolean; at?: string }
 
 const KEY = 'badges'; // settings row: { [badgeId]: 'YYYY-MM-DD' unlocked on }
 
-export interface BadgeInput { habits: Habit[]; checks: Map<string, Set<string>>; todosDone: number; today: string; /** grade values (1–6) */ grades?: number[] }
+export interface BadgeInput {
+  habits: Habit[]; checks: Map<string, Set<string>>; todosDone: number; today: string; /** grade values (1–6) */ grades?: number[];
+  /** days todos were done on (YYYY-MM-DD), and days an XP booster ran: habit and todo XP count double then */
+  todoDays?: string[]; boostDays?: Set<string>;
+}
 
 export function computeBadges({ habits, checks, todosDone, today: t }: BadgeInput): Badge[] {
   const now = parseISO(t);
@@ -87,26 +92,37 @@ export function levelFor(xp: number): Level {
   return { level, title: levelTitle(level), xp, into: level < MAX_LEVEL ? rest : 0, needed: level < MAX_LEVEL ? xpForNext(level) : 0 };
 }
 
-export interface XpBreakdown { checks: number; todos: number; grades: number; badges: number; total: number }
+/** `boost`: the extra XP from boosted days (already part of `total`). */
+export interface XpBreakdown { checks: number; todos: number; grades: number; badges: number; boost: number; total: number }
 export function xpFrom(input: BadgeInput, badges: BadgeState[]): XpBreakdown {
-  const checks = [...input.checks.values()].reduce((n, set) => n + set.size, 0) * XP_CHECK;
+  const boosted = (d: string) => !!input.boostDays?.has(d);
+  let checks = 0, boost = 0;
+  for (const set of input.checks.values()) for (const d of set) { checks += XP_CHECK; if (boosted(d)) boost += XP_CHECK; }
   const todos = input.todosDone * XP_TODO;
+  for (const d of input.todoDays ?? []) if (boosted(d)) boost += XP_TODO;
   const grades = (input.grades ?? []).reduce((n, v) => n + xpForGrade(v), 0);
   const fromBadges = badges.filter((b) => b.unlocked).reduce((n, b) => n + b.xp, 0);
-  return { checks, todos, grades, badges: fromBadges, total: checks + todos + grades + fromBadges };
+  return { checks, todos, grades, badges: fromBadges, boost, total: checks + todos + grades + fromBadges + boost };
 }
 
 async function load(): Promise<BadgeInput> {
-  const [habits, rows, todosDone, grades] = await Promise.all([db.habits.toArray(), db.habitChecks.toArray(), db.todos.where('done').equals(1).count(), db.grades.toArray()]);
+  const [habits, rows, done, grades, purchases] = await Promise.all([db.habits.toArray(), db.habitChecks.toArray(), db.todos.where('done').equals(1).toArray(), db.grades.toArray(), db.purchases.toArray()]);
   const checks = new Map<string, Set<string>>();
   for (const r of rows) {
     if (!checks.has(r.habitId)) checks.set(r.habitId, new Set());
     checks.get(r.habitId)!.add(r.date);
   }
-  return { habits, checks, todosDone, today: today(), grades: grades.map((g) => g.value) };
+  return {
+    habits, checks, today: today(), grades: grades.map((g) => g.value),
+    todosDone: done.length,
+    todoDays: done.map((t) => (t.doneAt ? iso(new Date(t.doneAt)) : '')).filter(Boolean),
+    boostDays: boostDaysOf(purchases),
+  };
 }
 
 const stored = async () => ((await db.settings.get(KEY))?.value ?? {}) as Record<string, string>;
+/** Badge id → day it was unlocked. */
+export const unlockedBadges = stored;
 
 const withState = (input: BadgeInput, seen: Record<string, string>): BadgeState[] =>
   computeBadges(input).map((b) => ({ ...b, unlocked: !!seen[b.id] || b.value >= b.goal, at: seen[b.id] }));

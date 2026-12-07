@@ -16,6 +16,7 @@ import Review from './pages/Review';
 import Settings from './pages/Settings';
 import Profile from './pages/Profile';
 import Shop from './pages/Shop';
+import Recap from './pages/Recap';
 
 // The page scrolls inside <main>, not the window: start each page at the top
 function ScrollReset() {
@@ -64,6 +65,7 @@ export default function App() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/profil" element={<Profile />} />
         <Route path="/shop" element={<Shop />} />
+        <Route path="/recap" element={<Recap />} />
         <Route path="/erfolge" element={<Navigate to="/profil" replace />} />
       </Routes>
       </main>

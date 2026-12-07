@@ -5,7 +5,7 @@ import { fmt, iso, today } from '../lib/dates';
 import { Button, Input, Label, Segmented, Sheet } from './ui';
 import { toast } from '../lib/toast';
 
-export const PAUSE_LABEL: Record<Pause['reason'], string> = { urlaub: '🌴 Urlaub', krank: '🤒 Krank' };
+export const PAUSE_LABEL: Record<Pause['reason'], string> = { urlaub: '🌴 Urlaub', krank: '🤒 Krank', schild: '🛡️ Schild' };
 
 /** Adds a pause (vacation / sick) to one habit or to all active ones. Paused days never break a streak. */
 export function PauseSheet({ open, onClose, habit, initialReason = 'urlaub' }: { open: boolean; onClose: () => void; habit?: Habit; initialReason?: Pause['reason'] }) {

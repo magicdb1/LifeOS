@@ -9,6 +9,8 @@ import { currentKey, useOverdue, useTodos } from '../lib/todos';
 import { toggleCheck, useActiveHabits, useChecks } from '../lib/habits';
 import { fmt, streaks } from '../lib/dates';
 import { LevelBar } from '../components/LevelBar';
+import { defaultRecapMonth } from '../lib/insights';
+import { PAUSE_LABEL } from '../components/PauseSheet';
 import { avatarById } from '../lib/shop';
 import { pauseOn, streakAtRisk } from '../../supabase/functions/reminders/logic';
 import { useSettings, useToday } from '../lib/hooks';
@@ -59,6 +61,7 @@ export default function Today() {
       }
     >
       <LevelBar />
+      <RecapBanner />
       {needsBackup && (
         <Link to="/settings" className="block rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
           💾 {backupDays === null ? 'Du hast noch kein Backup gemacht.' : `Letztes Backup vor ${backupDays} Tagen.`} Jetzt sichern →
@@ -99,7 +102,7 @@ export default function Today() {
                       <span className="text-2xl">{h.emoji}</span>
                       <span className={`flex-1 font-medium ${checked ? 'text-muted line-through' : ''}`}>{h.name}</span>
                       {pause && !checked ? (
-                        <span className="text-xs text-muted">{pause.reason === 'krank' ? '🤒 krank' : '🌴 Urlaub'}</span>
+                        <span className="text-xs text-muted">{PAUSE_LABEL[pause.reason]}</span>
                       ) : (
                         s > 0 && (
                           <span className={`text-xs tabular-nums ${risk ? 'rounded-full bg-orange-500/15 px-2 py-0.5 font-semibold text-orange-400' : 'text-muted'}`} title={risk ? 'Heute nicht erledigt = Serie weg' : undefined}>
@@ -166,5 +169,17 @@ export default function Today() {
         </div>
       </Sheet>
     </Page>
+  );
+}
+
+/** In the first week of a month: last month's recap is ready (until it was opened). */
+function RecapBanner() {
+  const seen = useLiveQuery(async () => (await db.settings.get('recapSeen'))?.value ?? null, []);
+  const month = defaultRecapMonth();
+  if (seen === undefined || seen === month || new Date().getDate() > 7) return null;
+  return (
+    <Link to={`/recap?month=${month}`} className="block rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-900 p-3 text-white active:scale-[0.99]">
+      <span className="font-semibold">🎬 Dein {fmt(`${month}-01`, 'MMMM')}-Recap ist da!</span> <span className="text-sm text-white/80">Ansehen ›</span>
+    </Link>
   );
 }
