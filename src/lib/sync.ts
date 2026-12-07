@@ -184,7 +184,9 @@ export async function initSync() {
   setStatus({ lastSync: await getSetting<string | null>('sync.lastSync', null) });
   // one-time switch from the old "lastPush" timestamp to the outbox queue
   if (!(await getSetting<boolean>('sync.outbox', false))) {
-    if (await getSetting<string | null>('sync.user', null)) await enqueueAll(await getSetting<number>('sync.lastPush', 0));
+    // everything, not only rows after the old marker: edits stuck behind a marker from a fast clock get uploaded too
+    // (the server ignores rows it already has in the same or a newer version)
+    if (await getSetting<string | null>('sync.user', null)) await enqueueAll();
     await setSetting('sync.outbox', true);
   }
   const { data } = await supabase.auth.getSession();
