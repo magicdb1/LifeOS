@@ -20,7 +20,7 @@ function greeting() {
 export default function Today() {
   const t = useToday(); // updates after midnight
   const habits = useActiveHabits();
-  const checks = useChecks(400);
+  const checks = useChecks();
   const todos = useTodos('day', t);
   const overdue = useOverdue('day', t);
   const weekOpen = useLiveQuery(() => db.todos.where('[scope+period]').equals(['week', currentKey('week')]).filter((x) => !x.done).count(), [t]);
@@ -63,7 +63,8 @@ export default function Today() {
               {habits?.map((h) => {
                 const set = checks?.get(h.id);
                 const checked = !!set?.has(t);
-                const s = set ? streaks(set, new Date(), h.restDays).current : 0;
+                const st = set ? streaks(set, new Date(), h.restDays) : null;
+                const s = st?.current ?? 0;
                 return (
                   <li key={h.id}>
                     <button
@@ -76,7 +77,7 @@ export default function Today() {
                     >
                       <span className="text-2xl">{h.emoji}</span>
                       <span className={`flex-1 font-medium ${checked ? 'text-muted line-through' : ''}`}>{h.name}</span>
-                      {s > 0 && <span className="text-xs text-muted tabular-nums">🔥{s}</span>}
+                      {s > 0 && <span className="text-xs text-muted tabular-nums">🔥{s}{st!.freezes > 0 && ` ❄️${st!.freezes}`}</span>}
                       <span
                         className={`grid h-8 w-8 place-items-center rounded-full border-2 text-sm font-bold ${checked && popped === h.id ? 'animate-pop' : ''}`}
                         style={{ borderColor: h.color, background: checked ? h.color : 'transparent', color: '#000' }}

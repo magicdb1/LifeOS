@@ -8,6 +8,7 @@ import { HeatmapGrid } from '../components/HeatmapGrid';
 import { HabitForm } from '../components/HabitForm';
 import { rate, toggleCheck } from '../lib/habits';
 import { fmt, streaks } from '../lib/dates';
+import { FREEZE_EVERY, MAX_FREEZES } from '../../supabase/functions/reminders/logic';
 
 export default function HabitDetail() {
   const id = useParams().id!;
@@ -34,6 +35,12 @@ export default function HabitDetail() {
       <div className="grid grid-cols-2 gap-3">
         <Stat label="Aktuelle Serie" value={`${s.current} 🔥`} hint={habit.restDays ? `noch ${s.restLeft} von ${habit.restDays} Ruhetagen diese Woche` : undefined} />
         <Stat label="Längste Serie" value={s.longest} />
+        <Stat
+          label="Freezes"
+          value={`${s.freezes}/${MAX_FREEZES} ❄️`}
+          hint={s.nextFreezeIn === null ? 'Maximum erreicht' : `nächster nach ${s.nextFreezeIn} weiteren Tagen in Serie`}
+        />
+        <Stat label="Freezes gebraucht" value={s.frozen.size} hint="haben deine Serie gerettet" />
         <Stat label="Letzte 30 Tage" value={`${Math.round(rate(dates, 30, habit.createdAt) * 100)}%`} />
         <Stat label="Total erledigt" value={dates.size} />
       </div>
@@ -53,12 +60,14 @@ export default function HabitDetail() {
           days={range}
           color={habit.color}
           level={(d) => (dates.has(d) ? 4 : 0)}
+          frozen={s.frozen}
           onTap={(d) => {
             haptic();
             toggleCheck(id, d);
           }}
         />
-        <p className="mt-2 text-xs text-muted">Tippe auf einen Tag, um ihn nachträglich ab- oder auszuhaken.</p>
+        <p className="mt-2 text-xs text-muted">Tippe auf einen Tag, um ihn nachträglich ab- oder auszuhaken. ❄ = ein Freeze hat die Serie gerettet.</p>
+        <p className="mt-1 text-xs text-muted">Alle {FREEZE_EVERY} erledigten Tage in Serie verdienst du einen Freeze (max. {MAX_FREEZES}). Er wird automatisch an einem verpassten Tag eingesetzt, der sonst die Serie beenden würde.</p>
       </Card>
       <div className="grid grid-cols-2 gap-3">
         <Button variant="secondary" onClick={() => setEditing(true)}>

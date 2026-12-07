@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { formatGrade, parseGrade, roundGrade, weightedAverage } from '../lib/grades';
-import { heatmapWeeks, periodKey, streaks } from '../lib/dates';
+import { heatmapWeeks, iso, periodKey, streaks } from '../lib/dates';
+import { addDays } from 'date-fns';
+import { MAX_FREEZES } from '../../supabase/functions/reminders/logic';
 import { parseGradeText } from '../lib/import/textParser';
 import { parseDate, guessField } from '../lib/import/types';
 import { mapRows } from '../lib/import/table';
@@ -39,7 +41,7 @@ describe('dates', () => {
   it('computes streaks', () => {
     const now = new Date(2026, 11, 7);
     const s = streaks(new Set(['2026-12-07', '2026-12-06', '2026-12-05', '2026-12-01', '2026-12-02']), now);
-    expect(s).toEqual({ current: 3, longest: 3, restLeft: 0 });
+    expect(s).toMatchObject({ current: 3, longest: 3, restLeft: 0, freezes: 0, nextFreezeIn: 18 });
     expect(streaks(new Set(['2026-12-06']), now).current).toBe(1); // today not yet done
   });
   it('keeps streaks through flexible rest days', () => {
@@ -47,14 +49,32 @@ describe('dates', () => {
     // KW 49 (Mo 30.11.–So 6.12.): gym Mo, Mi, Do, Sa, So → 2 misses (Di, Fr)
     const gym = new Set(['2026-11-30', '2026-12-02', '2026-12-03', '2026-12-05', '2026-12-06', '2026-12-07']);
     expect(streaks(gym, mon, 0).current).toBe(3); // without rest days Fr breaks it
-    expect(streaks(gym, mon, 2)).toEqual({ current: 6, longest: 6, restLeft: 2 });
-    expect(streaks(gym, mon, 1).current).toBe(5); // 2nd miss (Di) breaks it
+    expect(streaks(gym, mon, 2)).toMatchObject({ current: 6, longest: 6, restLeft: 2 });
+    expect(streaks(gym, mon, 1)).toMatchObject({ current: 3, longest: 3 }); // 2nd miss (Fr) breaks it
     // today not done yet and yesterday a rest day: still alive
     const fri = new Date(2026, 11, 11);
-    const s = streaks(new Set(['2026-12-07', '2026-12-08', '2026-12-10']), fri, 2);
-    expect(s).toEqual({ current: 3, longest: 3, restLeft: 1 });
+    expect(streaks(new Set(['2026-12-07', '2026-12-08', '2026-12-10']), fri, 2)).toMatchObject({ current: 3, longest: 3, restLeft: 1 });
     // 3rd miss in a week with 2 rest days breaks it
     expect(streaks(new Set(['2026-12-07']), fri, 2).current).toBe(0);
+  });
+  it('earns freezes and spends them on days that would break the streak', () => {
+    const days = (from: Date, n: number) => Array.from({ length: n }, (_, i) => iso(addDays(from, i)));
+    // 21 days in a row (Mo 2.11.–So 22.11.) earn one freeze
+    const run = days(new Date(2026, 10, 2), 21);
+    const s1 = streaks(new Set(run), new Date(2026, 10, 22));
+    expect(s1).toMatchObject({ current: 21, freezes: 1, nextFreezeIn: 21 });
+    // miss Mo 23.11., go on Di 24.11.: the freeze saves the streak
+    const s2 = streaks(new Set([...run, '2026-11-24']), new Date(2026, 10, 24));
+    expect(s2).toMatchObject({ current: 22, freezes: 0 });
+    expect([...s2.frozen]).toEqual(['2026-11-23']);
+    // a second miss right after has no freeze left: streak over
+    expect(streaks(new Set([...run, '2026-11-25']), new Date(2026, 10, 25)).current).toBe(1);
+    // at most MAX_FREEZES are held; progress pauses while full
+    const long = streaks(new Set(days(new Date(2026, 8, 1), 70)), addDays(new Date(2026, 8, 1), 69));
+    expect(long).toMatchObject({ current: 70, freezes: MAX_FREEZES, nextFreezeIn: null });
+    // rest days are used before a freeze
+    const s3 = streaks(new Set([...run, '2026-11-25']), new Date(2026, 10, 25), 2);
+    expect(s3).toMatchObject({ current: 22, freezes: 1, restLeft: 0 });
   });
   it('creates ISO week keys', () => {
     expect(periodKey('week', new Date(2026, 11, 7))).toBe('2026-W50');

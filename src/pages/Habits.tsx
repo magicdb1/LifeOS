@@ -55,14 +55,14 @@ export default function Habits() {
                     <span className="text-xl">{h.emoji}</span>
                     <span className="truncate font-semibold">{h.name}</span>
                   </Link>
-                  <span className="text-sm text-muted tabular-nums">🔥 {s.current} · {Math.round(rate(set, 30, h.createdAt) * 100)}% im Monat</span>
+                  <span className="text-sm text-muted tabular-nums">🔥 {s.current}{s.freezes > 0 && ` ❄️${s.freezes}`} · {Math.round(rate(set, 30, h.createdAt) * 100)}% im Monat</span>
                   {habits.length > 1 && <div className="flex flex-col text-[10px] leading-none text-muted">
                     <button disabled={i === 0} onClick={() => move(i, -1)} className="px-1 disabled:opacity-20">▲</button>
                     <button disabled={i === habits.length - 1} onClick={() => move(i, 1)} className="px-1 disabled:opacity-20">▼</button>
                   </div>}
                 </div>
                 <Link to={`/habits/${h.id}`}>
-                  <HeatmapGrid color={h.color} level={(d) => (set.has(d) ? 4 : 0)} />
+                  <HeatmapGrid color={h.color} level={(d) => (set.has(d) ? 4 : 0)} frozen={s.frozen} />
                 </Link>
               </Card>
             );

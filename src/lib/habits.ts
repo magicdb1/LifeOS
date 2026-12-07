@@ -3,6 +3,7 @@ import { subDays } from 'date-fns';
 import { db, type Habit } from '../db/schema';
 import { iso, streaks, today } from './dates';
 import { MILESTONES, milestoneText, toast } from './toast';
+import { MAX_FREEZES } from '../../supabase/functions/reminders/logic';
 
 export async function toggleCheck(habitId: string, date: string) {
   // read + write in one transaction: a fast double tap is applied as two toggles, one after the other
@@ -16,14 +17,24 @@ export async function toggleCheck(habitId: string, date: string) {
   return checked;
 }
 
-/** 🎉 when today's check completes a 7/14/30/… streak (done days; rest days don't count). */
+/** 🎉 when today's check completes a 7/14/30/… streak (done days; rest days don't count) or earns a ❄️ freeze. */
 async function celebrate(habitId: string) {
   const [habit, rows] = await Promise.all([db.habits.get(habitId), db.habitChecks.where('habitId').equals(habitId).toArray()]);
-  const { current } = streaks(new Set(rows.map((r) => r.date)), new Date(), habit?.restDays);
-  if (habit && MILESTONES.includes(current)) {
-    toast(habit.restDays ? `🎉 ${current}× in Serie: ${habit.emoji} ${habit.name}. Stark drangeblieben!` : `🎉 ${current} Tage in Folge: ${habit.emoji} ${habit.name}. ${milestoneText(current)}`, { ms: 6000 });
-    if ('vibrate' in navigator) navigator.vibrate?.([30, 60, 30]);
+  if (!habit) return;
+  const dates = new Set(rows.map((r) => r.date));
+  const after = streaks(dates, new Date(), habit.restDays);
+  dates.delete(today());
+  const before = streaks(dates, new Date(), habit.restDays);
+  const parts: string[] = [];
+  if (MILESTONES.includes(after.current)) {
+    parts.push(habit.restDays ? `🎉 ${after.current}× in Serie: ${habit.emoji} ${habit.name}. Stark drangeblieben!` : `🎉 ${after.current} Tage in Folge: ${habit.emoji} ${habit.name}. ${milestoneText(after.current)}`);
   }
+  if (after.freezes > before.freezes) {
+    parts.push(`❄️ Freeze verdient für ${habit.emoji} ${habit.name}! Er rettet deine Serie an einem verpassten Tag (${after.freezes}/${MAX_FREEZES}).`);
+  }
+  if (!parts.length) return;
+  toast(parts.join(' '), { ms: 6000 });
+  if ('vibrate' in navigator) navigator.vibrate?.([30, 60, 30]);
 }
 
 export function useActiveHabits() {

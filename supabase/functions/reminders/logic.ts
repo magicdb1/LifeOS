@@ -68,32 +68,65 @@ const weekday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay(); // 0 = Su
 /** Monday of the Mon–Sun week a date is in. */
 const weekStart = (d: string) => addDays(d, -((weekday(d) + 6) % 7));
 
+/** A streak freeze is earned every FREEZE_EVERY done days in one streak; at most MAX_FREEZES are held. */
+export const FREEZE_EVERY = 21;
+export const MAX_FREEZES = 2;
+
+export interface StreakStats {
+  current: number;
+  longest: number;
+  /** Rest days still free this week. */
+  restLeft: number;
+  /** Freezes held now. */
+  freezes: number;
+  /** Done days until the next freeze; null while MAX_FREEZES are held. */
+  nextFreezeIn: number | null;
+  /** Missed days a freeze saved the streak on. */
+  frozen: Set<string>;
+}
+
 /**
- * Streaks counted in done days. `restDays` missed days per Mon–Sun week (any days, not fixed ones)
- * don't break a streak, they just don't count; one more miss in that week does. Today, while not
- * done yet, is never a miss. `restLeft`: rest days still free this week (misses before the first
- * check don't count). Also used by the app (src/lib/dates.ts).
+ * Streaks counted in done days, walking forward from the first check to today.
+ * `restDays` missed days per Mon–Sun week (any days, not fixed ones) don't break a streak, they just
+ * don't count. A miss beyond that uses a freeze if one is held, otherwise it ends the streak (and
+ * the progress towards the next freeze). Today, while not done yet, is never a miss.
+ * Everything is derived from the checks, so it is the same on every device. Also used by the app.
  */
-export function streakStats(dates: Set<string>, today: string, restDays = 0) {
+export function streakStats(dates: Set<string>, today: string, restDays = 0): StreakStats {
+  const frozen = new Set<string>();
   const first = [...dates].sort()[0];
-  if (!first) return { current: 0, longest: 0, restLeft: restDays };
-  let current = -1, longest = 0, run = 0, misses = 0, week = '';
-  for (let d = today; d >= first; d = addDays(d, -1)) {
+  if (!first) return { current: 0, longest: 0, restLeft: restDays, freezes: 0, nextFreezeIn: FREEZE_EVERY, frozen };
+  let longest = 0, run = 0, misses = 0, week = '', freezes = 0, progress = 0;
+  for (let d = first; d <= today; d = addDays(d, 1)) {
     const w = weekStart(d);
     if (w !== week) { week = w; misses = 0; }
-    if (dates.has(d)) run++;
-    else if (d !== today && ++misses > restDays) {
-      if (current < 0) current = run;
-      longest = Math.max(longest, run);
-      run = 0;
-      misses = 0; // the older run only sees the misses before this day
+    if (dates.has(d)) {
+      run++;
+      if (freezes < MAX_FREEZES && ++progress === FREEZE_EVERY) { freezes++; progress = 0; }
+    } else if (d !== today && ++misses > restDays) {
+      if (freezes > 0) {
+        freezes--;
+        frozen.add(d);
+        misses--; // the freeze covers this day, the rest days stay free
+      } else {
+        longest = Math.max(longest, run);
+        run = 0;
+        progress = 0;
+        misses = 0; // a new streak starts after this day
+      }
     }
   }
-  if (current < 0) current = run;
   longest = Math.max(longest, run);
   let used = 0;
-  for (let d = weekStart(today); d < today; d = addDays(d, 1)) if (d >= first && !dates.has(d)) used++;
-  return { current, longest, restLeft: Math.max(0, restDays - used) };
+  for (let d = weekStart(today); d < today; d = addDays(d, 1)) if (d >= first && !dates.has(d) && !frozen.has(d)) used++;
+  return {
+    current: run,
+    longest,
+    restLeft: Math.max(0, restDays - used),
+    freezes,
+    nextFreezeIn: freezes < MAX_FREEZES ? FREEZE_EVERY - progress : null,
+    frozen,
+  };
 }
 
 export function isoWeek(d: string) {
