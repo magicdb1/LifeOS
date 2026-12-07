@@ -10,7 +10,10 @@ export type ProjectType = 'projekt' | 'idee';
 export type ProjectStatus = 'aktiv' | 'pausiert' | 'fertig';
 export interface Project extends Synced { id: string; name: string; type: ProjectType; status: ProjectStatus; color: string; createdAt: string; description?: string }
 export interface LogEntry extends Synced { id: string; date: string; projectId?: string; text: string; tags: string[]; mood?: number; createdAt: string }
-export type SubjectCategory = 'Berufsschule' | 'BM' | 'üK' | 'Betrieb';
+/** Name of a grade category (Bereich), e.g. 'Informatikkompetenzen'. */
+export type SubjectCategory = string;
+/** Bereich with its weight in percent for the final grade (like 'Informatikkompetenzen 24%'). */
+export interface Category extends Synced { id: string; name: string; weight: number; order: number }
 export interface Subject extends Synced { id: string; name: string; category: SubjectCategory; semester?: number; weight: number }
 export interface Grade extends Synced { id: string; subjectId: string; date: string; value: number; weight: number; title: string; note?: string; semester?: number }
 export type LearnStatus = 'offen' | 'in Arbeit' | 'gelernt';
@@ -28,6 +31,7 @@ export class LifeDB extends Dexie {
   grades!: EntityTable<Grade, 'id'>;
   learnItems!: EntityTable<LearnItem, 'id'>;
   reviews!: EntityTable<Review, 'id'>;
+  categories!: EntityTable<Category, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
   tombstones!: Dexie.Table<Tombstone, [string, string]>;
 
@@ -45,12 +49,13 @@ export class LifeDB extends Dexie {
       settings: 'key',
       tombstones: '[tbl+id], updatedAt',
     });
+    this.version(2).stores({ categories: 'id, name, order, updatedAt' });
     installSyncHooks(this);
   }
 }
 
 /** Tables that are synchronised (settings + tombstones stay device-local). */
-export const SYNCED_TABLES = ['habits', 'habitChecks', 'projects', 'logEntries', 'subjects', 'grades', 'learnItems', 'reviews'] as const;
+export const SYNCED_TABLES = ['habits', 'habitChecks', 'projects', 'logEntries', 'subjects', 'grades', 'learnItems', 'reviews', 'categories'] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 /** Tables included in a backup. */
 export const TABLES = [...SYNCED_TABLES, 'settings'] as const;
@@ -116,3 +121,6 @@ export async function getSetting<T>(key: string, fallback: T): Promise<T> {
 export function setSetting(key: string, value: unknown) {
   return db.settings.put({ key, value });
 }
+
+/** Deterministic id, so the same Bereich created on two devices merges instead of duplicating. */
+export const categoryId = (name: string) => `cat:${name.trim().toLowerCase()}`;

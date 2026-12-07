@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { SubjectCategory } from '../db/schema';
 import { Button, Card, Label, Page, Segmented, Select, Textarea, Input } from '../components/ui';
-import { CATEGORIES } from '../components/LehreForms';
+import { categoryNames, ensureCategories, useCategories } from '../components/Categories';
+import { SchulnetzImport } from '../components/SchulnetzImport';
+import { isSchulnetz } from '../lib/import/schulnetz';
 import { CSV_TEMPLATE, mapRows, readFile, type RawTable } from '../lib/import/table';
 import { parseGradeText } from '../lib/import/textParser';
 import { FIELD_LABELS, commitImport, guessField, type Field, type ImportRow } from '../lib/import/types';
@@ -13,8 +15,10 @@ type Mode = 'datei' | 'text';
 
 export default function Import() {
   const nav = useNavigate();
-  const [mode, setMode] = useState<Mode>('datei');
-  const [category, setCategory] = useState<SubjectCategory>('Berufsschule');
+  const [mode, setMode] = useState<Mode>('text');
+  const names = categoryNames(useCategories());
+  const [chosenCategory, setCategory] = useState<SubjectCategory | null>(null);
+  const category = chosenCategory ?? names[1] ?? names[0];
   const [table, setTable] = useState<RawTable | null>(null);
   const [mapping, setMapping] = useState<Field[]>([]);
   const [defaultSubject, setDefaultSubject] = useState('');
@@ -41,11 +45,13 @@ export default function Import() {
       const r = mapRows(table, mapping, defaultSubject);
       return { rows: r.rows, problems: r.errors.map((e) => `Zeile ${e.line}: ${e.reason}`) };
     }
+    if (isSchulnetz(text)) return { rows: [], problems: [] };
     const r = parseGradeText(text);
     return { rows: r.rows, problems: r.unparsed.map((l) => `Nicht erkannt: „${l}“`) };
   }, [mode, table, mapping, defaultSubject, text]);
 
   async function doImport() {
+    await ensureCategories();
     const r = await commitImport(preview.rows, category);
     setResult(`✅ ${r.added} Noten importiert${r.skipped ? `, ${r.skipped} Duplikate übersprungen` : ''}${r.newSubjects ? `, ${r.newSubjects} neue Fächer angelegt` : ''}.`);
     setTable(null);
@@ -62,7 +68,7 @@ export default function Import() {
 
   return (
     <Page title="Import" subtitle="Noten aus Datei oder Text" back="/lehre">
-      <Segmented value={mode} onChange={(m) => { setMode(m); setResult(null); }} options={[{ value: 'datei', label: '📄 CSV / Excel' }, { value: 'text', label: '📋 Text einfügen' }]} />
+      <Segmented value={mode} onChange={(m) => { setMode(m); setResult(null); }} options={[{ value: 'text', label: '📋 Text einfügen' }, { value: 'datei', label: '📄 CSV / Excel' }]} />
 
       {result && (
         <Card>
@@ -114,17 +120,28 @@ export default function Import() {
             rows={8}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={'Kopiere deine Noten z.B. aus dem Schulportal hier hinein:\n\n12.03.2026  Mathematik  Prüfung Algebra  5.5\n20.03.2026  Englisch - Vocab Test  4.5  Gewichtung 0.5\n\nOder pro Fach:\nMathematik\n12.03.2026 Algebra 5.5\n02.04.2026 Geometrie 5'}
+            placeholder={'Schulportal: Notenübersicht öffnen, alles markieren (Ctrl+A bzw. „Alles auswählen“), kopieren und hier einfügen.\n\nOder einzelne Zeilen wie:\n12.03.2026  Mathematik  Prüfung Algebra  5.5\n20.03.2026  Englisch - Vocab Test  4.5  Gewichtung 0.5\n\nOder pro Fach:\nMathematik\n12.03.2026 Algebra 5.5\n02.04.2026 Geometrie 5'}
           />
           <p className="mt-2 text-xs text-muted">Jede Zeile braucht eine Note (1–6, z.B. 5.5, 5,5 oder 5+). Das Datum wird von der Zeile darüber übernommen, wenn es fehlt.</p>
         </Card>
+      )}
+
+      {mode === 'text' && isSchulnetz(text) && (
+        <SchulnetzImport
+          text={text}
+          onDone={(m) => {
+            setResult(m);
+            if (m.startsWith('✅')) setText('');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
       )}
 
       {(preview.rows.length > 0 || preview.problems.length > 0) && !missingRequired && (
         <Card title={`Vorschau · ${preview.rows.length} Noten`}>
           <Label text="Neue Fächer anlegen als">
             <Select value={category} onChange={(e) => setCategory(e.target.value as SubjectCategory)}>
-              {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+              {names.map((c) => <option key={c}>{c}</option>)}
             </Select>
           </Label>
           <ul className="mt-3 max-h-80 divide-y divide-line overflow-y-auto">

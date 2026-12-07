@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
 import { Button, Card, Empty, IconButton, Page, ProgressBar, Stat } from '../components/ui';
-import { CATEGORIES, GradeForm, LearnList, SubjectForm } from '../components/LehreForms';
+import { GradeForm, LearnList, SubjectForm } from '../components/LehreForms';
+import { CategoriesSheet, useCategories } from '../components/Categories';
 import { formatGrade, gradeColor } from '../lib/grades';
-import { overall, semestersOf, subjectStats } from '../lib/lehre';
+import { categoryStats, finalGrade, semestersOf, subjectStats } from '../lib/lehre';
 import { useSettings } from '../lib/hooks';
 import { fmt } from '../lib/dates';
 
@@ -14,14 +15,16 @@ export default function Lehre() {
   const subjects = useLiveQuery(() => db.subjects.orderBy('name').toArray(), []);
   const grades = useLiveQuery(() => db.grades.toArray(), []);
   const learn = useLiveQuery(() => db.learnItems.toArray(), []);
+  const categories = useCategories();
   const [semester, setSemester] = useState<number | 'alle'>('alle');
-  const [sheet, setSheet] = useState<'subject' | 'grade' | null>(null);
+  const [sheet, setSheet] = useState<'subject' | 'grade' | 'categories' | null>(null);
   const [k, setK] = useState(0);
-  const open = (s: 'subject' | 'grade') => { setK((x) => x + 1); setSheet(s); };
+  const open = (s: 'subject' | 'grade' | 'categories') => { setK((x) => x + 1); setSheet(s); };
 
-  if (!subjects || !grades || !learn) return null;
+  if (!subjects || !grades || !learn || !categories) return null;
   const stats = subjectStats(subjects, grades, rounding, semester);
-  const total = overall(stats);
+  const cats = categoryStats(categories, stats);
+  const total = finalGrade(cats);
   const semesters = semestersOf(subjects, grades);
   const insufficient = stats.filter((s) => s.rounded !== null && s.rounded < 4).length;
   const recent = [...grades].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
@@ -30,12 +33,12 @@ export default function Lehre() {
   return (
     <Page title="Lehre" subtitle="Noten & Lernfortschritt" action={<IconButton onClick={() => open('grade')} aria-label="Note hinzufügen">+</IconButton>}>
       {subjects.length === 0 ? (
-        <Empty icon="🎓" text="Lege deine Fächer an oder importiere deine Noten.">
+        <Empty icon="🎓" text="Importiere deine Notenübersicht aus dem Schulportal oder lege Fächer selbst an.">
           <div className="flex justify-center gap-2">
-            <Button onClick={() => open('subject')}>Fach anlegen</Button>
             <Link to="/lehre/import">
-              <Button variant="secondary">Importieren</Button>
+              <Button>Importieren</Button>
             </Link>
+            <Button variant="secondary" onClick={() => open('subject')}>Fach anlegen</Button>
           </div>
         </Empty>
       ) : (
@@ -50,37 +53,51 @@ export default function Lehre() {
             </div>
           )}
           <div className="grid grid-cols-3 gap-3">
-            <Stat label="Schnitt" value={formatGrade(total, 0.1)} className={gradeColor(total)} />
+            <Stat label="Prov. Abschluss" value={total === null ? '–' : total.toFixed(2)} className={gradeColor(total)} />
             <Stat label="Noten" value={stats.reduce((n, s) => n + s.grades.length, 0)} />
             <Stat label="Ungenügend" value={insufficient} className={insufficient ? 'text-rose-400' : ''} />
           </div>
 
-          {CATEGORIES.map((cat) => {
-            const rows = stats.filter((s) => s.subject.category === cat);
+          {cats.map(({ category, subjects: rows, avg: catAvg }) => {
             if (!rows.length) return null;
-            const catAvg = overall(rows);
+            const graded = rows.filter((r) => r.grades.length);
+            const empty = rows.filter((r) => !r.grades.length);
+            const item = ({ subject, grades: gs, avg, rounded }: (typeof rows)[number]) => (
+              <li key={subject.id}>
+                <Link to={`/lehre/fach/${subject.id}`} className="flex items-center gap-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className={`truncate ${gs.length ? 'font-medium' : 'text-muted'}`}>{subject.name}</div>
+                    {gs.length > 0 && (
+                      <div className="text-xs text-muted">
+                        {gs.length} {gs.length === 1 ? 'Note' : 'Noten'}
+                        {avg !== null && ` · Ø ${formatGrade(avg, 0.1)}`}
+                      </div>
+                    )}
+                  </div>
+                  {gs.length > 0 && <span className={`text-xl font-bold tabular-nums ${gradeColor(rounded)}`}>{formatGrade(rounded, rounding)}</span>}
+                  <span className="text-muted">›</span>
+                </Link>
+              </li>
+            );
             return (
-              <Card key={cat} title={cat} action={<span className={`text-sm font-semibold tabular-nums ${gradeColor(catAvg)}`}>Ø {formatGrade(catAvg, 0.1)}</span>}>
-                <ul className="-my-2 divide-y divide-line">
-                  {rows.map(({ subject, grades: gs, avg, rounded }) => (
-                    <li key={subject.id}>
-                      <Link to={`/lehre/fach/${subject.id}`} className="flex items-center gap-3 py-2.5">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-medium">{subject.name}</div>
-                          <div className="text-xs text-muted">
-                            {gs.length} {gs.length === 1 ? 'Note' : 'Noten'}
-                            {avg !== null && ` · exakt ${avg.toFixed(2)}`}
-                          </div>
-                        </div>
-                        <span className={`text-xl font-bold tabular-nums ${gradeColor(rounded)}`}>{formatGrade(rounded, rounding)}</span>
-                        <span className="text-muted">›</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+              <Card
+                key={category.id}
+                title={`${category.name}${category.weight ? ` · ${category.weight}%` : ''}`}
+                action={<span className={`text-sm font-semibold tabular-nums ${gradeColor(catAvg)}`}>Ø {catAvg === null ? '–' : catAvg.toFixed(2)}</span>}
+              >
+                <ul className="-my-2 divide-y divide-line">{graded.map(item)}</ul>
+                {empty.length > 0 && (
+                  <details className={graded.length ? 'mt-3' : ''}>
+                    <summary className="cursor-pointer text-xs text-muted">{empty.length} {empty.length === 1 ? 'Fach' : 'Fächer'} ohne Noten</summary>
+                    <ul className="divide-y divide-line">{empty.map(item)}</ul>
+                  </details>
+                )}
               </Card>
             );
           })}
+          <button onClick={() => open('categories')} className="w-full text-center text-sm text-accent">
+            Bereiche & Gewichtung bearbeiten
+          </button>
 
           {recent.length > 0 && (
             <Card title="Letzte Noten">
@@ -114,6 +131,7 @@ export default function Lehre() {
       )}
       <SubjectForm key={`s${k}`} open={sheet === 'subject'} onClose={() => setSheet(null)} />
       <GradeForm key={`g${k}`} open={sheet === 'grade'} onClose={() => setSheet(null)} subjects={subjects} />
+      <CategoriesSheet key={`c${k}`} open={sheet === 'categories'} onClose={() => setSheet(null)} categories={categories} />
     </Page>
   );
 }

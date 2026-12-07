@@ -1,20 +1,22 @@
 import { useState } from 'react';
-import { db, type Grade, type LearnItem, type Subject, type SubjectCategory } from '../db/schema';
+import { db, categoryId, type Category, type Grade, type LearnItem, type Subject, type SubjectCategory } from '../db/schema';
 import { Button, Input, Label, Select, Sheet } from './ui';
+import { categoryNames, ensureCategories, useCategories } from './Categories';
 import { today } from '../lib/dates';
 import { parseGrade } from '../lib/grades';
 
-export const CATEGORIES: SubjectCategory[] = ['Berufsschule', 'BM', 'üK', 'Betrieb'];
-
 export function SubjectForm({ open, onClose, subject }: { open: boolean; onClose: () => void; subject?: Subject }) {
+  const cats = categoryNames(useCategories());
   const [name, setName] = useState(subject?.name ?? '');
-  const [category, setCategory] = useState<SubjectCategory>(subject?.category ?? 'Berufsschule');
+  const [category, setCategory] = useState<SubjectCategory>(subject?.category ?? cats[1] ?? cats[0]);
   const [semester, setSemester] = useState(subject?.semester?.toString() ?? '');
   const [weight, setWeight] = useState(subject?.weight?.toString() ?? '1');
 
   async function save() {
     if (!name.trim()) return;
     const data = { name: name.trim(), category, semester: semester ? Number(semester) : undefined, weight: Number(weight.replace(',', '.')) || 1 };
+    await ensureCategories();
+    if (!(await db.categories.where('name').equals(category).count())) await db.categories.put({ id: categoryId(category), name: category, weight: 0, order: 99 } as Category);
     if (subject) await db.subjects.update(subject.id, data);
     else await db.subjects.add(data as Subject);
     onClose();
@@ -27,7 +29,7 @@ export function SubjectForm({ open, onClose, subject }: { open: boolean; onClose
       </Label>
       <Label text="Bereich">
         <Select value={category} onChange={(e) => setCategory(e.target.value as SubjectCategory)}>
-          {CATEGORIES.map((c) => (
+          {[...new Set([...cats, category])].map((c) => (
             <option key={c}>{c}</option>
           ))}
         </Select>
@@ -36,7 +38,7 @@ export function SubjectForm({ open, onClose, subject }: { open: boolean; onClose
         <Label text="Semester (optional)">
           <Input inputMode="numeric" value={semester} onChange={(e) => setSemester(e.target.value.replace(/\D/g, ''))} placeholder="–" />
         </Label>
-        <Label text="Gewichtung im Schnitt">
+        <Label text="Gewicht im Bereich">
           <Input inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} />
         </Label>
       </div>
@@ -87,7 +89,7 @@ export function GradeForm({ open, onClose, subjects, grade, subjectId }: { open:
             <Label text="Note (1–6, auch 5.5 oder 5+)">
               <Input autoFocus inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="5.5" className={value && parsed === null ? '!border-rose-500' : ''} />
             </Label>
-            <Label text="Gewichtung">
+            <Label text="Gewicht (1 = normal)">
               <Input inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} />
             </Label>
           </div>
