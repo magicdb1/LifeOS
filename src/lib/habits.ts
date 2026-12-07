@@ -14,17 +14,26 @@ export async function toggleCheck(habitId: string, date: string) {
     else await db.habitChecks.put({ habitId, date });
     return !existing;
   });
-  if (checked) (date === today() ? celebrate(habitId) : Promise.resolve([])).then(announce).catch(() => {});
+  if (checked) (date === today() ? celebrate(habitId) : Promise.resolve({ parts: [], party: false })).then(({ parts, party }) => announce(parts, { party })).catch(() => {});
   return checked;
 }
 
-/** 🎉 when today's check completes a 7/14/30/… streak (done days; rest days don't count) or earns a ❄️ freeze. */
-async function celebrate(habitId: string): Promise<string[]> {
-  const [habit, rows] = await Promise.all([db.habits.get(habitId), db.habitChecks.where('habitId').equals(habitId).toArray()]);
-  if (!habit) return [];
+/**
+ * 🎉 when today's check completes a 7/14/30/… streak (done days; rest days don't count), earns a ❄️ freeze
+ * or finishes all habits due today. `party`: worth confetti.
+ */
+async function celebrate(habitId: string): Promise<{ parts: string[]; party: boolean }> {
+  const t = today();
+  const [habit, rows, active, todays] = await Promise.all([
+    db.habits.get(habitId),
+    db.habitChecks.where('habitId').equals(habitId).toArray(),
+    db.habits.where('archived').equals(0).toArray(),
+    db.habitChecks.where('date').equals(t).toArray(),
+  ]);
+  if (!habit) return { parts: [], party: false };
   const dates = new Set(rows.map((r) => r.date));
   const after = streaks(dates, new Date(), habit);
-  dates.delete(today());
+  dates.delete(t);
   const before = streaks(dates, new Date(), habit);
   const parts: string[] = [];
   if (MILESTONES.includes(after.current)) {
@@ -33,7 +42,15 @@ async function celebrate(habitId: string): Promise<string[]> {
   if (after.freezes > before.freezes) {
     parts.push(`❄️ Freeze verdient für ${habit.emoji} ${habit.name}! Er rettet deine Serie an einem verpassten Tag (${after.freezes}/${MAX_FREEZES}).`);
   }
-  return parts;
+  let party = MILESTONES.includes(after.current);
+  // the last habit due today: all done
+  const doneToday = new Set(todays.map((c) => c.habitId));
+  const due = active.filter((h) => doneToday.has(h.id) || !pauseOn(h.pauses, t));
+  if (due.length >= 2 && due.every((h) => doneToday.has(h.id))) {
+    parts.push('✨ Alle Habits für heute erledigt!');
+    party = true;
+  }
+  return { parts, party };
 }
 
 /** How an undone day shows in a habit's heatmap: covered by a freeze, or in a pause. */

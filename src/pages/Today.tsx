@@ -8,6 +8,7 @@ import { ExamsCard } from '../components/Exams';
 import { currentKey, useOverdue, useTodos } from '../lib/todos';
 import { toggleCheck, useActiveHabits, useChecks } from '../lib/habits';
 import { fmt, streaks } from '../lib/dates';
+import { LevelBar } from '../components/LevelBar';
 import { pauseOn } from '../../supabase/functions/reminders/logic';
 import { useSettings, useToday } from '../lib/hooks';
 import { useSyncStatus } from '../lib/sync';
@@ -45,11 +46,17 @@ export default function Today() {
       title={greeting()}
       subtitle={fmt(new Date(), 'EEEE, d. MMMM')}
       action={
-        <Link to="/settings">
-          <IconButton aria-label="Einstellungen">⚙︎</IconButton>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link to="/profil">
+            <IconButton aria-label="Profil">👤</IconButton>
+          </Link>
+          <Link to="/settings">
+            <IconButton aria-label="Einstellungen">⚙︎</IconButton>
+          </Link>
+        </div>
       }
     >
+      <LevelBar />
       {needsBackup && (
         <Link to="/settings" className="block rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
           💾 {backupDays === null ? 'Du hast noch kein Backup gemacht.' : `Letztes Backup vor ${backupDays} Tagen.`} Jetzt sichern →

@@ -38,8 +38,8 @@ export default function Habits() {
       action={
         <div className="flex items-center gap-2">
           <IconButton aria-label="Pause für alle Habits" onClick={() => setParams({ pause: 'urlaub' }, { replace: true })}>🌴</IconButton>
-          <Link to="/erfolge">
-            <IconButton aria-label="Erfolge">🏅</IconButton>
+          <Link to="/profil">
+            <IconButton aria-label="Profil & Erfolge">🏅</IconButton>
           </Link>
           <AddButton label="Habit" onClick={() => { setFormKey((k) => k + 1); setAdding(true); }} />
         </div>

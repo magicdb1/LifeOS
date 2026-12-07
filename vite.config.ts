@@ -27,7 +27,7 @@ export default defineConfig({
           { name: 'Habits abhaken', short_name: 'Abhaken', url: './#/?check=habits', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
           { name: 'Neues Todo', short_name: 'Todo', url: './#/todos?tab=day&new=1', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
           { name: 'Heute krank', short_name: 'Krank', url: './#/habits?pause=krank', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
-          { name: 'Erfolge', short_name: 'Erfolge', url: './#/erfolge', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Profil & Erfolge', short_name: 'Profil', url: './#/profil', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
         ],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },

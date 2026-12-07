@@ -180,7 +180,7 @@ function BadgesCard() {
   if (!badges) return null;
   const unlocked = badges.filter((b) => b.unlocked).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
   return (
-    <Link to="/erfolge?from=review" className="block">
+    <Link to="/profil?from=review" className="block">
       <Card title="🏅 Erfolge" action={<span className="text-sm text-accent">Alle ansehen ›</span>}>
         <div className="flex items-center gap-3">
           <span className="text-2xl tracking-wider">{unlocked.slice(0, 6).map((b) => b.emoji).join('') || '🔒'}</span>

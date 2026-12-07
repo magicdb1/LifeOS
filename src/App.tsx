@@ -14,7 +14,7 @@ import SubjectDetail from './pages/SubjectDetail';
 import Import from './pages/Import';
 import Review from './pages/Review';
 import Settings from './pages/Settings';
-import Achievements from './pages/Achievements';
+import Profile from './pages/Profile';
 
 // The page scrolls inside <main>, not the window: start each page at the top
 function ScrollReset() {
@@ -61,7 +61,8 @@ export default function App() {
         <Route path="/lehre/import" element={<Import />} />
         <Route path="/review" element={<Review />} />
         <Route path="/settings" element={<Settings />} />
-        <Route path="/erfolge" element={<Achievements />} />
+        <Route path="/profil" element={<Profile />} />
+        <Route path="/erfolge" element={<Navigate to="/profil" replace />} />
       </Routes>
       </main>
       <TabBar />

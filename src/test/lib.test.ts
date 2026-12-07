@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatGrade, parseGrade, roundGrade, weightedAverage } from '../lib/grades';
 import { heatmapWeeks, iso, periodKey, streaks } from '../lib/dates';
-import { computeBadges } from '../lib/achievements';
+import { computeBadges, levelFor, xpForNext } from '../lib/achievements';
 import { addDays } from 'date-fns';
 import { MAX_FREEZES } from '../../supabase/functions/reminders/logic';
 import { parseGradeText } from '../lib/import/textParser';
@@ -102,6 +102,17 @@ describe('dates', () => {
     expect(b.perfectDay.value).toBe(1);
     expect(b.perfectWeek.value).toBe(7);
     expect(b.todos50.value).toBe(3);
+  });
+  it('turns XP into levels', () => {
+    expect(levelFor(0)).toMatchObject({ level: 1, title: 'Anfänger', into: 0, needed: 100 });
+    expect(levelFor(99).level).toBe(1);
+    expect(levelFor(100)).toMatchObject({ level: 2, into: 0, needed: 150 });
+    expect(levelFor(260)).toMatchObject({ level: 3, into: 10, needed: 200 }); // 100 + 150 + 10
+    let toTen = 0;
+    for (let l = 1; l < 10; l++) toTen += xpForNext(l);
+    expect(toTen).toBe(2700);
+    expect(levelFor(toTen)).toMatchObject({ level: 10, title: 'Entdecker' });
+    expect(levelFor(10_000_000)).toMatchObject({ level: 50, title: 'Legende', needed: 0 });
   });
   it('creates ISO week keys', () => {
     expect(periodKey('week', new Date(2026, 11, 7))).toBe('2026-W50');
