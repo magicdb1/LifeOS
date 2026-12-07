@@ -44,7 +44,7 @@ async function records(userId: string, tbl: string, filter: (q: any) => any = (q
 async function build(kind: Kind, sub: Sub, today: string, tomorrow: string): Promise<Payload | null> {
   if (kind === 'habits') {
     const [habits, checks] = await Promise.all([records(sub.user_id, 'habits'), records(sub.user_id, 'habitChecks', (q) => q.like('id', `%|${today}`))]);
-    return habitReminder(habits, checks);
+    return habitReminder(habits, checks, today);
   }
   if (kind === 'weekly' || kind === 'monthly') {
     const range = reviewRange(kind, today);

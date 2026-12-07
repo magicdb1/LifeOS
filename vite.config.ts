@@ -22,6 +22,13 @@ export default defineConfig({
         background_color: '#0b0b0f',
         theme_color: '#0b0b0f',
         start_url: './',
+        // long-press the app icon (Android, desktop Chrome/Edge; iOS has no shortcuts)
+        shortcuts: [
+          { name: 'Habits abhaken', short_name: 'Abhaken', url: './#/?check=habits', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Neues Todo', short_name: 'Todo', url: './#/todos?tab=day&new=1', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Heute krank', short_name: 'Krank', url: './#/habits?pause=krank', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Erfolge', short_name: 'Erfolge', url: './#/erfolge', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+        ],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

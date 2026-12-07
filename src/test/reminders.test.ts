@@ -29,6 +29,9 @@ describe('reminder messages', () => {
     expect(r).toMatchObject({ title: '🌱 1 Habit noch offen', body: '🏃 Sport' });
     const all = ['h1', 'h2'].map((id) => ({ tbl: 'habitChecks', id: `${id}|x`, data: { habitId: id } }));
     expect(habitReminder(habits, all)).toBeNull();
+    // a habit on vacation today is not reminded
+    const away = habits.map((h, i) => (i === 0 ? { ...h, data: { ...h.data, pauses: [{ from: '2026-12-01', to: '2026-12-10', reason: 'urlaub' }] } } : h));
+    expect(habitReminder(away, [], '2026-12-07')).toMatchObject({ title: '🌱 1 Habit noch offen', body: '🏃 Sport' });
   });
   it('announces exams tomorrow', () => {
     expect(examReminder([{ tbl: 'exams', id: 'e', data: { title: 'Prüfung M320', time: '08:15' } }])).toMatchObject({ title: '📝 Morgen ist Prüfung', body: 'Prüfung M320 um 08:15' });

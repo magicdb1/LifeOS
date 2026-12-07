@@ -1,5 +1,5 @@
 import { addDays, format, getISOWeek, getISOWeekYear, parseISO, startOfISOWeek, endOfISOWeek, startOfMonth, endOfMonth, subDays } from 'date-fns';
-import { streakStats } from '../../supabase/functions/reminders/logic';
+import { streakStats, type StreakOptions } from '../../supabase/functions/reminders/logic';
 import { de } from 'date-fns/locale';
 
 export const iso = (d: Date) => format(d, 'yyyy-MM-dd');
@@ -43,9 +43,9 @@ export function periodLabel(period: Period, d: Date) {
 }
 
 /**
- * Current streak (counting back from today, today optional), longest streak and rest days left this week.
- * `restDays`: missed days per Mon–Sun week that don't break the streak.
+ * Current streak (today optional), longest streak, rest days left this week and freezes.
+ * `opts` (a habit fits): rest days per week and pauses (vacation, sick).
  */
-export function streaks(dates: Set<string>, now = new Date(), restDays = 0) {
-  return streakStats(dates, iso(now), restDays);
+export function streaks(dates: Set<string>, now = new Date(), opts?: StreakOptions) {
+  return streakStats(dates, iso(now), opts);
 }

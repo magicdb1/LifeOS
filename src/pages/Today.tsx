@@ -8,6 +8,7 @@ import { ExamsCard } from '../components/Exams';
 import { currentKey, useOverdue, useTodos } from '../lib/todos';
 import { toggleCheck, useActiveHabits, useChecks } from '../lib/habits';
 import { fmt, streaks } from '../lib/dates';
+import { pauseOn } from '../../supabase/functions/reminders/logic';
 import { useSettings, useToday } from '../lib/hooks';
 import { useSyncStatus } from '../lib/sync';
 import { useState } from 'react';
@@ -36,6 +37,8 @@ export default function Today() {
   const backupDays = lastBackup ? differenceInDays(new Date(), new Date(lastBackup)) : null;
   const needsBackup = hasData && !sync.email && (backupDays === null || backupDays >= 7);
   const done = habits?.filter((h) => checks?.get(h.id)?.has(t)).length ?? 0;
+  // habits on vacation / sick today are not due (still tickable)
+  const due = habits?.filter((h) => checks?.get(h.id)?.has(t) || !pauseOn(h.pauses, t));
 
   return (
     <Page
@@ -53,7 +56,7 @@ export default function Today() {
         </Link>
       )}
 
-      <Card title="🌱 Habits" action={habits && habits.length > 0 && <span className="text-sm tabular-nums text-muted">{done}/{habits.length}</span>}>
+      <Card title="🌱 Habits" action={habits && habits.length > 0 && <span className="text-sm tabular-nums text-muted">{done}/{due!.length}</span>}>
         {habits && habits.length === 0 ? (
           <Empty icon="🌱" text="Noch keine Habits.">
             <Link to="/habits" className="text-sm text-accent">Habits anlegen →</Link>
@@ -63,8 +66,9 @@ export default function Today() {
               {habits?.map((h) => {
                 const set = checks?.get(h.id);
                 const checked = !!set?.has(t);
-                const st = set ? streaks(set, new Date(), h.restDays) : null;
+                const st = set ? streaks(set, new Date(), h) : null;
                 const s = st?.current ?? 0;
+                const pause = pauseOn(h.pauses, t);
                 return (
                   <li key={h.id}>
                     <button
@@ -77,7 +81,11 @@ export default function Today() {
                     >
                       <span className="text-2xl">{h.emoji}</span>
                       <span className={`flex-1 font-medium ${checked ? 'text-muted line-through' : ''}`}>{h.name}</span>
-                      {s > 0 && <span className="text-xs text-muted tabular-nums">🔥{s}{st!.freezes > 0 && ` ❄️${st!.freezes}`}</span>}
+                      {pause && !checked ? (
+                        <span className="text-xs text-muted">{pause.reason === 'krank' ? '🤒 krank' : '🌴 Urlaub'}</span>
+                      ) : (
+                        s > 0 && <span className="text-xs text-muted tabular-nums">🔥{s}{st!.freezes > 0 && ` ❄️${st!.freezes}`}</span>
+                      )}
                       <span
                         className={`grid h-8 w-8 place-items-center rounded-full border-2 text-sm font-bold ${checked && popped === h.id ? 'animate-pop' : ''}`}
                         style={{ borderColor: h.color, background: checked ? h.color : 'transparent', color: '#000' }}
@@ -112,9 +120,9 @@ export default function Today() {
           </Link>
         ) : null}
       </Card>
-      <Sheet open={quickCheck && !!habits?.length} onClose={closeQuick} title={done === habits?.length ? '🎉 Alles erledigt!' : 'Noch offen heute'}>
+      <Sheet open={quickCheck && !!due?.length} onClose={closeQuick} title={done >= (due?.length ?? 0) ? '🎉 Alles erledigt!' : 'Noch offen heute'}>
         <div className="grid gap-2">
-          {habits?.map((h) => {
+          {due?.map((h) => {
             const checked = !!checks?.get(h.id)?.has(t);
             return (
               <button

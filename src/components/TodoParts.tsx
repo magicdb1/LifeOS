@@ -4,7 +4,7 @@ import { db, type Todo, type TodoScope } from '../db/schema';
 import { Button, Input, Label, Sheet, Textarea, haptic } from './ui';
 import { addTodo, currentKey, keyLabel, moveTodos, shiftKey, toggleTodo } from '../lib/todos';
 
-export function TodoAdd({ scope, period, placeholder }: { scope: TodoScope; period: string; placeholder?: string }) {
+export function TodoAdd({ scope, period, placeholder, autoFocus }: { scope: TodoScope; period: string; placeholder?: string; autoFocus?: boolean }) {
   const [title, setTitle] = useState('');
   async function add() {
     if (!title.trim()) return;
@@ -13,7 +13,7 @@ export function TodoAdd({ scope, period, placeholder }: { scope: TodoScope; peri
   }
   return (
     <div className="flex gap-2">
-      <Input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder={placeholder ?? 'Neues Todo …'} enterKeyHint="done" />
+      <Input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder={placeholder ?? 'Neues Todo …'} enterKeyHint="done" autoFocus={autoFocus} />
       <Button onClick={add} disabled={!title.trim()} aria-label="Hinzufügen">
         +
       </Button>

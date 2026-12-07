@@ -27,9 +27,10 @@ export function isDue(time: string | null | undefined, minutes: number) {
 
 const list = (items: string[], max = 3) => (items.length <= max ? items.join(', ') : `${items.slice(0, max).join(', ')} +${items.length - max}`);
 
-export function habitReminder(habits: Rec[], checksToday: Rec[]): Payload | null {
+/** Habits paused on `today` (vacation, sick) are left out. */
+export function habitReminder(habits: Rec[], checksToday: Rec[], today = ''): Payload | null {
   const done = new Set(checksToday.map((c) => String(c.data.habitId)));
-  const open = habits.filter((h) => !h.data.archived && !done.has(h.id)).sort((a, b) => Number(a.data.order ?? 0) - Number(b.data.order ?? 0));
+  const open = habits.filter((h) => !h.data.archived && !done.has(h.id) && !pauseOn(h.data.pauses as Pause[] | undefined, today)).sort((a, b) => Number(a.data.order ?? 0) - Number(b.data.order ?? 0));
   if (!open.length) return null;
   return {
     title: open.length === 1 ? '🌱 1 Habit noch offen' : `🌱 ${open.length} Habits noch offen`,
@@ -72,6 +73,13 @@ const weekStart = (d: string) => addDays(d, -((weekday(d) + 6) % 7));
 export const FREEZE_EVERY = 21;
 export const MAX_FREEZES = 2;
 
+/** A break for a habit (vacation or sick), both days included. */
+export interface Pause { from: string; to: string; reason: 'urlaub' | 'krank' }
+export interface StreakOptions { restDays?: number; pauses?: Pause[] }
+
+/** The pause covering a date, if any. */
+export const pauseOn = (pauses: Pause[] | undefined, d: string) => pauses?.find((p) => p.from <= d && d <= p.to);
+
 export interface StreakStats {
   current: number;
   longest: number;
@@ -83,32 +91,38 @@ export interface StreakStats {
   nextFreezeIn: number | null;
   /** Missed days a freeze saved the streak on. */
   frozen: Set<string>;
+  /** Freezes earned in total. */
+  earned: number;
+  /** How often a streak ended. */
+  breaks: number;
 }
 
 /**
  * Streaks counted in done days, walking forward from the first check to today.
  * `restDays` missed days per Mon–Sun week (any days, not fixed ones) don't break a streak, they just
  * don't count. A miss beyond that uses a freeze if one is held, otherwise it ends the streak (and
- * the progress towards the next freeze). Today, while not done yet, is never a miss.
+ * the progress towards the next freeze). Today, while not done yet, is never a miss. Days in a
+ * pause (vacation, sick) are skipped: no miss, no rest day, no freeze; done anyway still counts.
  * Everything is derived from the checks, so it is the same on every device. Also used by the app.
  */
-export function streakStats(dates: Set<string>, today: string, restDays = 0): StreakStats {
+export function streakStats(dates: Set<string>, today: string, { restDays = 0, pauses }: StreakOptions = {}): StreakStats {
   const frozen = new Set<string>();
   const first = [...dates].sort()[0];
-  if (!first) return { current: 0, longest: 0, restLeft: restDays, freezes: 0, nextFreezeIn: FREEZE_EVERY, frozen };
-  let longest = 0, run = 0, misses = 0, week = '', freezes = 0, progress = 0;
+  if (!first) return { current: 0, longest: 0, restLeft: restDays, freezes: 0, nextFreezeIn: FREEZE_EVERY, frozen, earned: 0, breaks: 0 };
+  let longest = 0, run = 0, misses = 0, week = '', freezes = 0, progress = 0, earned = 0, breaks = 0;
   for (let d = first; d <= today; d = addDays(d, 1)) {
     const w = weekStart(d);
     if (w !== week) { week = w; misses = 0; }
     if (dates.has(d)) {
       run++;
-      if (freezes < MAX_FREEZES && ++progress === FREEZE_EVERY) { freezes++; progress = 0; }
-    } else if (d !== today && ++misses > restDays) {
+      if (freezes < MAX_FREEZES && ++progress === FREEZE_EVERY) { freezes++; earned++; progress = 0; }
+    } else if (d !== today && !pauseOn(pauses, d) && ++misses > restDays) {
       if (freezes > 0) {
         freezes--;
         frozen.add(d);
         misses--; // the freeze covers this day, the rest days stay free
       } else {
+        if (run > 0) breaks++;
         longest = Math.max(longest, run);
         run = 0;
         progress = 0;
@@ -118,7 +132,7 @@ export function streakStats(dates: Set<string>, today: string, restDays = 0): St
   }
   longest = Math.max(longest, run);
   let used = 0;
-  for (let d = weekStart(today); d < today; d = addDays(d, 1)) if (d >= first && !dates.has(d) && !frozen.has(d)) used++;
+  for (let d = weekStart(today); d < today; d = addDays(d, 1)) if (d >= first && !dates.has(d) && !frozen.has(d) && !pauseOn(pauses, d)) used++;
   return {
     current: run,
     longest,
@@ -126,6 +140,8 @@ export function streakStats(dates: Set<string>, today: string, restDays = 0): St
     freezes,
     nextFreezeIn: freezes < MAX_FREEZES ? FREEZE_EVERY - progress : null,
     frozen,
+    earned,
+    breaks,
   };
 }
 
@@ -167,11 +183,11 @@ export function reviewSummary(kind: ReviewKind, r: ReviewRange, habits: Rec[], c
     const set = byHabit.get(h.id) ?? new Set<string>();
     const start = String(h.data.createdAt ?? '').slice(0, 10);
     for (let d = r.from; d <= r.to; d = addDays(d, 1)) {
-      if (d < start) continue;
+      if (d < start || (!set.has(d) && pauseOn(h.data.pauses as Pause[] | undefined, d))) continue;
       possible++;
       if (set.has(d)) done++;
     }
-    const streak = streakStats(set, r.to, Number(h.data.restDays ?? 0)).current;
+    const streak = streakStats(set, r.to, { restDays: Number(h.data.restDays ?? 0), pauses: h.data.pauses as Pause[] | undefined }).current;
     if (streak > best.days) best = { name: `${h.data.emoji ?? ''} ${h.data.name}`.trim(), days: streak };
   }
 

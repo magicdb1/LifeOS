@@ -28,12 +28,13 @@ export default function Todos() {
           { value: 'ideen', label: '💡 Ideen' },
         ]}
       />
-      {tab === 'ideen' ? <IdeaList /> : <ScopeView key={tab} scope={tab} />}
+      {tab === 'ideen' ? <IdeaList /> : <ScopeView key={tab} scope={tab} focusAdd={params.get('new') === '1'} />}
     </Page>
   );
 }
 
-function ScopeView({ scope }: { scope: TodoScope }) {
+/** `focusAdd`: opened from the "Neues Todo" home screen shortcut, so the keyboard comes up. */
+function ScopeView({ scope, focusAdd }: { scope: TodoScope; focusAdd?: boolean }) {
   useToday(); // re-render after midnight, so "now" moves on
   const now = currentKey(scope);
   const [period, setPeriod] = useState(now);
@@ -56,7 +57,7 @@ function ScopeView({ scope }: { scope: TodoScope }) {
       </div>
 
       <Card>
-        <TodoAdd scope={scope} period={period} placeholder={isCurrent ? PLACEHOLDER[scope] : undefined} />
+        <TodoAdd scope={scope} period={period} placeholder={isCurrent ? PLACEHOLDER[scope] : undefined} autoFocus={focusAdd} />
         {todos.length > 0 && (
           <div className="mt-3 flex items-center gap-3">
             <div className="flex-1"><ProgressBar value={done.length / todos.length} /></div>

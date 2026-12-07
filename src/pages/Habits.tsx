@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { PauseSheet } from '../components/PauseSheet';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
-import { AddButton, Card, Empty, Page, Button } from '../components/ui';
+import { AddButton, Card, Empty, IconButton, Page, Button } from '../components/ui';
 import { HeatmapGrid } from '../components/HeatmapGrid';
 import { HabitForm } from '../components/HabitForm';
-import { rate, totalLevel, useActiveHabits, useChecks } from '../lib/habits';
+import { dayMark, rate, totalLevel, useActiveHabits, useChecks } from '../lib/habits';
 import { streaks } from '../lib/dates';
 
 export default function Habits() {
@@ -14,6 +15,10 @@ export default function Habits() {
   const archived = useLiveQuery(() => db.habits.where('archived').equals(1).toArray(), []);
   const [adding, setAdding] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  // ?pause=krank|urlaub: from the "Heute krank" home screen shortcut, or the 🌴 button
+  const [params, setParams] = useSearchParams();
+  const pauseParam = params.get('pause');
+  const pauseReason = pauseParam === 'krank' ? 'krank' : 'urlaub';
 
   async function move(index: number, dir: -1 | 1) {
     if (!habits) return;
@@ -31,7 +36,13 @@ export default function Habits() {
       title="Habits"
       subtitle="Die letzten 90 Tage"
       action={
-        <AddButton label="Habit" onClick={() => { setFormKey((k) => k + 1); setAdding(true); }} />
+        <div className="flex items-center gap-2">
+          <IconButton aria-label="Pause für alle Habits" onClick={() => setParams({ pause: 'urlaub' }, { replace: true })}>🌴</IconButton>
+          <Link to="/erfolge">
+            <IconButton aria-label="Erfolge">🏅</IconButton>
+          </Link>
+          <AddButton label="Habit" onClick={() => { setFormKey((k) => k + 1); setAdding(true); }} />
+        </div>
       }
     >
       {habits.length === 0 ? (
@@ -47,7 +58,7 @@ export default function Habits() {
           )}
           {habits.map((h, i) => {
             const set = checks.get(h.id) ?? new Set<string>();
-            const s = streaks(set, new Date(), h.restDays);
+            const s = streaks(set, new Date(), h);
             return (
               <Card key={h.id}>
                 <div className="mb-3 flex items-center gap-2">
@@ -55,14 +66,14 @@ export default function Habits() {
                     <span className="text-xl">{h.emoji}</span>
                     <span className="truncate font-semibold">{h.name}</span>
                   </Link>
-                  <span className="text-sm text-muted tabular-nums">🔥 {s.current}{s.freezes > 0 && ` ❄️${s.freezes}`} · {Math.round(rate(set, 30, h.createdAt) * 100)}% im Monat</span>
+                  <span className="text-sm text-muted tabular-nums">🔥 {s.current}{s.freezes > 0 && ` ❄️${s.freezes}`} · {Math.round(rate(set, 30, h) * 100)}% im Monat</span>
                   {habits.length > 1 && <div className="flex flex-col text-[10px] leading-none text-muted">
                     <button disabled={i === 0} onClick={() => move(i, -1)} className="px-1 disabled:opacity-20">▲</button>
                     <button disabled={i === habits.length - 1} onClick={() => move(i, 1)} className="px-1 disabled:opacity-20">▼</button>
                   </div>}
                 </div>
                 <Link to={`/habits/${h.id}`}>
-                  <HeatmapGrid color={h.color} level={(d) => (set.has(d) ? 4 : 0)} frozen={s.frozen} />
+                  <HeatmapGrid color={h.color} level={(d) => (set.has(d) ? 4 : 0)} mark={(d) => dayMark(h, s.frozen, d)} />
                 </Link>
               </Card>
             );
@@ -86,6 +97,7 @@ export default function Habits() {
         </Card>
       )}
       <HabitForm key={formKey} open={adding} onClose={() => setAdding(false)} />
+      <PauseSheet key={pauseParam ?? ''} open={!!pauseParam} initialReason={pauseReason} onClose={() => setParams({}, { replace: true })} />
     </Page>
   );
 }

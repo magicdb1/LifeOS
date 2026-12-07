@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatGrade, parseGrade, roundGrade, weightedAverage } from '../lib/grades';
 import { heatmapWeeks, iso, periodKey, streaks } from '../lib/dates';
+import { computeBadges } from '../lib/achievements';
 import { addDays } from 'date-fns';
 import { MAX_FREEZES } from '../../supabase/functions/reminders/logic';
 import { parseGradeText } from '../lib/import/textParser';
@@ -48,14 +49,14 @@ describe('dates', () => {
     const mon = new Date(2026, 11, 7); // Monday, KW 50
     // KW 49 (Mo 30.11.–So 6.12.): gym Mo, Mi, Do, Sa, So → 2 misses (Di, Fr)
     const gym = new Set(['2026-11-30', '2026-12-02', '2026-12-03', '2026-12-05', '2026-12-06', '2026-12-07']);
-    expect(streaks(gym, mon, 0).current).toBe(3); // without rest days Fr breaks it
-    expect(streaks(gym, mon, 2)).toMatchObject({ current: 6, longest: 6, restLeft: 2 });
-    expect(streaks(gym, mon, 1)).toMatchObject({ current: 3, longest: 3 }); // 2nd miss (Fr) breaks it
+    expect(streaks(gym, mon, { restDays: 0 }).current).toBe(3); // without rest days Fr breaks it
+    expect(streaks(gym, mon, { restDays: 2 })).toMatchObject({ current: 6, longest: 6, restLeft: 2 });
+    expect(streaks(gym, mon, { restDays: 1 })).toMatchObject({ current: 3, longest: 3 }); // 2nd miss (Fr) breaks it
     // today not done yet and yesterday a rest day: still alive
     const fri = new Date(2026, 11, 11);
-    expect(streaks(new Set(['2026-12-07', '2026-12-08', '2026-12-10']), fri, 2)).toMatchObject({ current: 3, longest: 3, restLeft: 1 });
+    expect(streaks(new Set(['2026-12-07', '2026-12-08', '2026-12-10']), fri, { restDays: 2 })).toMatchObject({ current: 3, longest: 3, restLeft: 1 });
     // 3rd miss in a week with 2 rest days breaks it
-    expect(streaks(new Set(['2026-12-07']), fri, 2).current).toBe(0);
+    expect(streaks(new Set(['2026-12-07']), fri, { restDays: 2 }).current).toBe(0);
   });
   it('earns freezes and spends them on days that would break the streak', () => {
     const days = (from: Date, n: number) => Array.from({ length: n }, (_, i) => iso(addDays(from, i)));
@@ -73,8 +74,34 @@ describe('dates', () => {
     const long = streaks(new Set(days(new Date(2026, 8, 1), 70)), addDays(new Date(2026, 8, 1), 69));
     expect(long).toMatchObject({ current: 70, freezes: MAX_FREEZES, nextFreezeIn: null });
     // rest days are used before a freeze
-    const s3 = streaks(new Set([...run, '2026-11-25']), new Date(2026, 10, 25), 2);
+    const s3 = streaks(new Set([...run, '2026-11-25']), new Date(2026, 10, 25), { restDays: 2 });
     expect(s3).toMatchObject({ current: 22, freezes: 1, restLeft: 0 });
+  });
+  it('skips paused days (vacation, sick) without using rest days or freezes', () => {
+    const fri = new Date(2026, 11, 11);
+    // Mo done, Di–Do sick, Fr today
+    const pauses = [{ from: '2026-12-08', to: '2026-12-10', reason: 'krank' as const }];
+    expect(streaks(new Set(['2026-12-07']), fri)).toMatchObject({ current: 0 });
+    expect(streaks(new Set(['2026-12-07']), fri, { pauses })).toMatchObject({ current: 1, freezes: 0, restLeft: 0 });
+    expect(streaks(new Set(['2026-12-07']), fri, { pauses, restDays: 1 }).restLeft).toBe(1); // rest day still free
+    // done on a paused day still counts
+    expect(streaks(new Set(['2026-12-07', '2026-12-09']), fri, { pauses }).current).toBe(2);
+  });
+  it('computes badges', () => {
+    const days = (from: Date, n: number) => Array.from({ length: n }, (_, i) => iso(addDays(from, i)));
+    const h = (id: string) => ({ id, name: id, emoji: '💪', color: '#fff', createdAt: '2026-11-01T00:00:00Z', archived: 0 as const, order: 0 });
+    const checks = new Map([
+      ['a', new Set(days(new Date(2026, 10, 2), 21))], // Mo 2.11.–So 22.11.
+      ['b', new Set(days(new Date(2026, 10, 2), 7))], // Mo 2.11.–So 8.11.
+    ]);
+    const b = Object.fromEntries(computeBadges({ habits: [h('a'), h('b')], checks, todosDone: 3, today: '2026-11-22' }).map((x) => [x.id, x]));
+    expect(b.first.value).toBe(28);
+    expect(b.streak7.value).toBe(21);
+    expect(b.freeze.value).toBe(1);
+    expect(b.saved.value).toBe(0);
+    expect(b.perfectDay.value).toBe(1);
+    expect(b.perfectWeek.value).toBe(7);
+    expect(b.todos50.value).toBe(3);
   });
   it('creates ISO week keys', () => {
     expect(periodKey('week', new Date(2026, 11, 7))).toBe('2026-W50');

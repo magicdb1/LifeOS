@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { addDays, addMonths, addWeeks, differenceInCalendarDays, format, getISOWeek, parseISO, startOfISOWeek } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { db, type Todo, type TodoScope } from '../db/schema';
+import { announce } from './achievements';
 import { iso, periodKey, periodRange } from './dates';
 
 /** Key of the day/week/month containing `d`: 2026-12-07 · 2026-W50 · 2026-12 (sortable as strings). */
@@ -58,8 +59,9 @@ export function addTodo(title: string, scope: TodoScope, period: string) {
   return db.todos.add({ title: title.trim(), scope, period, done: 0, createdAt: new Date().toISOString() } as Todo);
 }
 
-export function toggleTodo(t: Todo) {
-  return db.todos.update(t.id, t.done ? { done: 0, doneAt: undefined } : { done: 1, doneAt: new Date().toISOString() });
+export async function toggleTodo(t: Todo) {
+  await db.todos.update(t.id, t.done ? { done: 0, doneAt: undefined } : { done: 1, doneAt: new Date().toISOString() });
+  if (!t.done) announce().catch(() => {}); // a todo badge may be reached
 }
 
 export function moveTodos(ids: string[], scope: TodoScope, period: string) {
