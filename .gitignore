@@ -2,3 +2,7 @@ node_modules
 dist
 *.local
 *.tsbuildinfo
+# local secrets for Supabase (never commit)
+supabase/.secrets.env
+supabase/reminders-cron.sql
+supabase/.temp

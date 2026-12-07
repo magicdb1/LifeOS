@@ -4,6 +4,7 @@ import { Button, Card, Label, Page, Segmented } from '../components/ui';
 import { exportBackup, importBackup, wipeAll } from '../lib/backup';
 import { useSettings, type Theme } from '../lib/hooks';
 import { SyncCard } from '../components/SyncCard';
+import { RemindersCard } from '../components/RemindersCard';
 import type { Rounding } from '../lib/grades';
 import { fmt } from '../lib/dates';
 
@@ -50,6 +51,8 @@ export default function Settings() {
       {msg && <div className="rounded-xl bg-card2 p-3 text-sm">{msg}</div>}
 
       <SyncCard />
+
+      <RemindersCard />
 
       <Card title="Backup">
         <p className="mb-3 text-sm text-muted">
