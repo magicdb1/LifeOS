@@ -92,6 +92,6 @@ Deno.serve(async (req) => {
     return json({ error: 'unauthorized' }, 401);
   } catch (e) {
     console.error(e);
-    return json({ error: String(e) }, 500);
+    return json({ error: (e as { message?: string })?.message ?? JSON.stringify(e) }, 500);
   }
 });

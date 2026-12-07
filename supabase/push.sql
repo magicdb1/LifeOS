@@ -16,6 +16,8 @@ create table if not exists public.push_subscriptions (
 );
 
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
+grant select, insert, update, delete on public.push_subscriptions to service_role;  -- for the reminders function
+grant select on public.records to service_role;
 revoke all on public.push_subscriptions from anon;
 
 alter table public.push_subscriptions enable row level security;
