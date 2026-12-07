@@ -1,12 +1,11 @@
 import { useEffect } from 'react';
-import { HashRouter, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { TabBar } from './components/TabBar';
 import { applyTheme, useSettings } from './lib/hooks';
 import Today from './pages/Today';
 import Habits from './pages/Habits';
 import HabitDetail from './pages/HabitDetail';
-import Log from './pages/Log';
-import ProjectDetail from './pages/ProjectDetail';
+import Todos from './pages/Todos';
 import Lehre from './pages/Lehre';
 import SubjectDetail from './pages/SubjectDetail';
 import Import from './pages/Import';
@@ -29,8 +28,8 @@ export default function App() {
         <Route path="/" element={<Today />} />
         <Route path="/habits" element={<Habits />} />
         <Route path="/habits/:id" element={<HabitDetail />} />
-        <Route path="/log" element={<Log />} />
-        <Route path="/log/project/:id" element={<ProjectDetail />} />
+        <Route path="/todos" element={<Todos />} />
+        <Route path="/log/*" element={<Navigate to="/todos?tab=ideen" replace />} />
         <Route path="/lehre" element={<Lehre />} />
         <Route path="/lehre/fach/:id" element={<SubjectDetail />} />
         <Route path="/lehre/import" element={<Import />} />

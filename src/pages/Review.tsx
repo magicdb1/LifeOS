@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { addMonths, addWeeks, isAfter, parseISO } from 'date-fns';
 import { db, type Review as ReviewT } from '../db/schema';
 import { Card, Label, Page, Segmented, Stat, Textarea } from '../components/ui';
-import { MOODS } from '../components/LogParts';
+import { keyToDate } from '../lib/todos';
 import { iso, periodKey, periodLabel, periodRange, rangeDays, today, type Period } from '../lib/dates';
 import { weightedAverage, gradeColor } from '../lib/grades';
 
@@ -25,10 +25,11 @@ async function summarize(period: Period, ref: Date) {
   const end = isAfter(to, new Date()) ? new Date() : to;
   const days = from > end ? [] : rangeDays(from, end);
   const a = iso(from), b = iso(to);
-  const [habits, checks, entries, projects, grades, subjects] = await Promise.all([
+  const key = periodKey(period, ref);
+  const [habits, checks, todos, projects, grades, subjects] = await Promise.all([
     db.habits.toArray(),
     db.habitChecks.where('date').between(a, b, true, true).toArray(),
-    db.logEntries.where('date').between(a, b, true, true).toArray(),
+    db.todos.toArray(),
     db.projects.toArray(),
     db.grades.where('date').between(a, b, true, true).toArray(),
     db.subjects.toArray(),
@@ -42,20 +43,25 @@ async function summarize(period: Period, ref: Date) {
     })
     .filter((h) => h.rate !== null);
   const rates = habitStats.map((h) => h.rate!);
-  const projCount = new Map<string, number>();
-  for (const e of entries) if (e.projectId) projCount.set(e.projectId, (projCount.get(e.projectId) ?? 0) + 1);
-  const moods = entries.filter((e) => e.mood).map((e) => e.mood!);
-  const newIdeas = projects.filter((p) => p.type === 'idee' && p.createdAt.slice(0, 10) >= a && p.createdAt.slice(0, 10) <= b);
+  const inPeriod = todos.filter((t) => {
+    if (t.scope === 'day') return t.period >= a && t.period <= b;
+    if (t.scope === period) return t.period === key;
+    if (period === 'month' && t.scope === 'week') {
+      const start = iso(keyToDate('week', t.period));
+      return start >= a && start <= b;
+    }
+    return false;
+  });
+  const newIdeas = projects.filter((p) => p.createdAt.slice(0, 10) >= a && p.createdAt.slice(0, 10) <= b);
   return {
     habitStats,
     habitRate: rates.length ? rates.reduce((s, r) => s + r, 0) / rates.length : null,
-    entries: entries.length,
-    activeDays: new Set(entries.map((e) => e.date)).size,
-    topProjects: [...projCount.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([id, n]) => ({ project: projects.find((p) => p.id === id), n })),
+    todosTotal: inPeriod.length,
+    todosDone: inPeriod.filter((t) => t.done).length,
+    goals: inPeriod.filter((t) => t.scope !== 'day').sort((x, y) => y.done - x.done),
     newIdeas,
     grades: grades.map((g) => ({ ...g, subject: subjects.find((s) => s.id === g.subjectId)?.name ?? '?' })),
     gradeAvg: weightedAverage(grades),
-    mood: moods.length ? moods.reduce((s, m) => s + m, 0) / moods.length : null,
   };
 }
 
@@ -104,9 +110,9 @@ export default function Review() {
         <>
           <div className="grid grid-cols-2 gap-3">
             <Stat label="Habit-Quote" value={n.habitRate === null ? '–' : `${Math.round(n.habitRate * 100)}%`} hint={<Delta now={n.habitRate === null ? null : n.habitRate * 100} before={p.habitRate === null ? null : p.habitRate * 100} unit="%" />} />
-            <Stat label="Log-Einträge" value={n.entries} hint={<Delta now={n.entries} before={p.entries} />} />
+            <Stat label="Todos erledigt" value={n.todosTotal ? `${n.todosDone}/${n.todosTotal}` : '–'} hint={<Delta now={n.todosDone} before={p.todosDone} />} />
             <Stat label="Noten-Schnitt" value={n.gradeAvg === null ? '–' : n.gradeAvg.toFixed(2)} className={gradeColor(n.gradeAvg)} hint={`${n.grades.length} neue Noten`} />
-            <Stat label="Stimmung" value={n.mood === null ? '–' : MOODS[Math.round(n.mood) - 1]} hint={<Delta now={n.mood} before={p.mood} />} />
+            <Stat label="Neue Ideen" value={n.newIdeas.length} hint={<Delta now={n.newIdeas.length} before={p.newIdeas.length} />} />
           </div>
 
           {n.habitStats.length > 0 && (
@@ -129,14 +135,17 @@ export default function Review() {
             </Card>
           )}
 
-          <Card title="Projekte & Ideen">
-            <p className="text-sm text-muted">{n.entries} Einträge an {n.activeDays} Tagen</p>
-            {n.topProjects.length > 0 && (
+          <Card title="Todos & Ideen">
+            <p className="text-sm text-muted">
+              {n.todosDone} von {n.todosTotal} Todos erledigt
+              {n.todosTotal > 0 && ` (${Math.round((n.todosDone / n.todosTotal) * 100)}%)`}
+            </p>
+            {n.goals.length > 0 && (
               <ul className="mt-2 space-y-1 text-sm">
-                {n.topProjects.map(({ project, n: count }) => project && (
-                  <li key={project.id} className="flex justify-between">
-                    <span style={{ color: project.color }}>● <span className="text-fg">{project.name}</span></span>
-                    <span className="text-muted">{count}×</span>
+                {n.goals.map((g) => (
+                  <li key={g.id} className="flex gap-2">
+                    <span className={g.done ? 'text-accent' : 'text-muted'}>{g.done ? '✓' : '○'}</span>
+                    <span className={g.done ? '' : 'text-muted'}>{g.title}</span>
                   </li>
                 ))}
               </ul>

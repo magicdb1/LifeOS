@@ -14,6 +14,9 @@ export interface LogEntry extends Synced { id: string; date: string; projectId?:
 export type SubjectCategory = string;
 /** Bereich with its weight in percent for the final grade (like 'Informatikkompetenzen 24%'). */
 export interface Category extends Synced { id: string; name: string; weight: number; order: number }
+export type TodoScope = 'day' | 'week' | 'month';
+/** A todo planned for a day (2026-12-07), a week (2026-W50) or a month (2026-12). */
+export interface Todo extends Synced { id: string; title: string; scope: TodoScope; period: string; done: 0 | 1; doneAt?: string; createdAt: string; note?: string }
 export interface Subject extends Synced { id: string; name: string; category: SubjectCategory; semester?: number; weight: number }
 export interface Grade extends Synced { id: string; subjectId: string; date: string; value: number; weight: number; title: string; note?: string; semester?: number }
 export type LearnStatus = 'offen' | 'in Arbeit' | 'gelernt';
@@ -32,6 +35,7 @@ export class LifeDB extends Dexie {
   learnItems!: EntityTable<LearnItem, 'id'>;
   reviews!: EntityTable<Review, 'id'>;
   categories!: EntityTable<Category, 'id'>;
+  todos!: EntityTable<Todo, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
   tombstones!: Dexie.Table<Tombstone, [string, string]>;
 
@@ -50,12 +54,13 @@ export class LifeDB extends Dexie {
       tombstones: '[tbl+id], updatedAt',
     });
     this.version(2).stores({ categories: 'id, name, order, updatedAt' });
+    this.version(3).stores({ todos: 'id, [scope+period], period, done, updatedAt' });
     installSyncHooks(this);
   }
 }
 
 /** Tables that are synchronised (settings + tombstones stay device-local). */
-export const SYNCED_TABLES = ['habits', 'habitChecks', 'projects', 'logEntries', 'subjects', 'grades', 'learnItems', 'reviews', 'categories'] as const;
+export const SYNCED_TABLES = ['habits', 'habitChecks', 'projects', 'logEntries', 'subjects', 'grades', 'learnItems', 'reviews', 'categories', 'todos'] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 /** Tables included in a backup. */
 export const TABLES = [...SYNCED_TABLES, 'settings'] as const;

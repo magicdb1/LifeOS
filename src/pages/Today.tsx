@@ -3,7 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { differenceInDays } from 'date-fns';
 import { db } from '../db/schema';
 import { Card, Empty, IconButton, Page, ProgressBar, haptic } from '../components/ui';
-import { LogComposer, LogItem, useProjects } from '../components/LogParts';
+import { TodoAdd, TodoItem } from '../components/TodoParts';
+import { currentKey, useOverdue, useTodos } from '../lib/todos';
 import { toggleCheck, useActiveHabits, useChecks } from '../lib/habits';
 import { fmt, streaks, today } from '../lib/dates';
 import { useSettings } from '../lib/hooks';
@@ -19,9 +20,11 @@ export default function Today() {
   const t = today();
   const habits = useActiveHabits();
   const checks = useChecks(400);
-  const projects = useProjects();
-  const entries = useLiveQuery(() => db.logEntries.where('date').equals(t).reverse().sortBy('createdAt'), [t]);
-  const hasData = useLiveQuery(async () => (await db.habits.count()) + (await db.logEntries.count()) + (await db.grades.count()) > 0, []);
+  const todos = useTodos('day', t);
+  const overdue = useOverdue('day', t);
+  const weekOpen = useLiveQuery(() => db.todos.where('[scope+period]').equals(['week', currentKey('week')]).filter((x) => !x.done).count(), []);
+  const monthOpen = useLiveQuery(() => db.todos.where('[scope+period]').equals(['month', currentKey('month')]).filter((x) => !x.done).count(), []);
+  const hasData = useLiveQuery(async () => (await db.habits.count()) + (await db.todos.count()) + (await db.grades.count()) > 0, []);
   const { lastBackup } = useSettings();
   const sync = useSyncStatus();
   const [popped, setPopped] = useState<string | null>(null);
@@ -87,15 +90,26 @@ export default function Today() {
         )}
       </Card>
 
-      <Card title="Tageslog">
-        <LogComposer />
-        {entries && entries.length > 0 && (
-          <ul className="mt-2 divide-y divide-line border-t border-line">
-            {entries.map((e) => (
-              <LogItem key={e.id} entry={e} project={projects.find((p) => p.id === e.projectId)} />
-            ))}
+      <Card
+        title="Todos heute"
+        action={todos && todos.length > 0 && <span className="text-sm tabular-nums text-muted">{todos.filter((x) => x.done).length}/{todos.length}</span>}
+      >
+        <TodoAdd scope="day" period={t} placeholder="Was steht heute an?" />
+        {(todos?.length ?? 0) + (overdue?.length ?? 0) > 0 && (
+          <ul className="mt-1 divide-y divide-line">
+            {overdue?.map((x) => <TodoItem key={x.id} todo={x} hint="überfällig" />)}
+            {todos?.filter((x) => !x.done).map((x) => <TodoItem key={x.id} todo={x} />)}
+            {todos?.filter((x) => x.done).map((x) => <TodoItem key={x.id} todo={x} />)}
           </ul>
         )}
+        <div className="mt-3 flex gap-2 text-xs">
+          <Link to="/todos?tab=week" className="flex-1 rounded-xl bg-card2 px-3 py-2 text-center">
+            Woche · <b>{weekOpen ?? 0}</b> offen
+          </Link>
+          <Link to="/todos?tab=month" className="flex-1 rounded-xl bg-card2 px-3 py-2 text-center">
+            Monat · <b>{monthOpen ?? 0}</b> offen
+          </Link>
+        </div>
       </Card>
     </Page>
   );
