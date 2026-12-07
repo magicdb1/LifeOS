@@ -14,6 +14,10 @@ create table if not exists public.records (
 
 create index if not exists records_pull_idx on public.records (user_id, server_ts);
 
+-- Logged-in users may use the table (newer projects don't grant this automatically); RLS below limits it to own rows
+grant select, insert, update, delete on public.records to authenticated;
+revoke all on public.records from anon;
+
 -- Row Level Security: everyone sees and writes only their own rows
 alter table public.records enable row level security;
 
