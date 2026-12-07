@@ -25,13 +25,25 @@ describe('reminder messages', () => {
     { tbl: 'habits', id: 'h3', data: { name: 'Alt', emoji: '', order: 2, archived: 1 } },
   ];
   it('lists open habits and stays quiet when all are done', () => {
-    const r = habitReminder(habits, [{ tbl: 'habitChecks', id: 'h1|2026-12-07', data: { habitId: 'h1', date: '2026-12-07' } }]);
+    const r = habitReminder(habits, [{ tbl: 'habitChecks', id: 'h1|2026-12-07', data: { habitId: 'h1', date: '2026-12-07' } }], '2026-12-07');
     expect(r).toMatchObject({ title: '🌱 1 Habit noch offen', body: '🏃 Sport' });
-    const all = ['h1', 'h2'].map((id) => ({ tbl: 'habitChecks', id: `${id}|x`, data: { habitId: id } }));
-    expect(habitReminder(habits, all)).toBeNull();
+    const all = ['h1', 'h2'].map((id) => ({ tbl: 'habitChecks', id: `${id}|2026-12-07`, data: { habitId: id, date: '2026-12-07' } }));
+    expect(habitReminder(habits, all, '2026-12-07')).toBeNull();
     // a habit on vacation today is not reminded
     const away = habits.map((h, i) => (i === 0 ? { ...h, data: { ...h.data, pauses: [{ from: '2026-12-01', to: '2026-12-10', reason: 'urlaub' }] } } : h));
     expect(habitReminder(away, [], '2026-12-07')).toMatchObject({ title: '🌱 1 Habit noch offen', body: '🏃 Sport' });
+  });
+  it('warns when leaving a habit undone today would end its streak', () => {
+    const days = ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
+    const checks = days.map((d) => ({ tbl: 'habitChecks', id: `h2|${d}`, data: { habitId: 'h2', date: d } }));
+    const done1 = { tbl: 'habitChecks', id: 'h1|2026-12-07', data: { habitId: 'h1', date: '2026-12-07' } };
+    expect(habitReminder(habits, [...checks, done1], '2026-12-07')).toMatchObject({ title: '🔥 Deine 4er-Serie ist in Gefahr!', body: '🏃 Sport (4): heute noch erledigen, sonst ist die Serie weg.' });
+    // with a rest day left it is not at risk
+    const rest = habits.map((h) => (h.id === 'h2' ? { ...h, data: { ...h.data, restDays: 1 } } : h));
+    expect(habitReminder(rest, [...checks, done1], '2026-12-07')?.title).toBe('🌱 1 Habit noch offen');
+    // a bought freeze covers it too
+    const bought = habits.map((h) => (h.id === 'h2' ? { ...h, data: { ...h.data, boughtFreezes: ['2026-12-05'] } } : h));
+    expect(habitReminder(bought, [...checks, done1], '2026-12-07')?.title).toBe('🌱 1 Habit noch offen');
   });
   it('announces exams tomorrow', () => {
     expect(examReminder([{ tbl: 'exams', id: 'e', data: { title: 'Prüfung M320', time: '08:15' } }])).toMatchObject({ title: '📝 Morgen ist Prüfung', body: 'Prüfung M320 um 08:15' });

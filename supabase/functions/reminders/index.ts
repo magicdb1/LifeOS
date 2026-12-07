@@ -43,7 +43,8 @@ async function records(userId: string, tbl: string, filter: (q: any) => any = (q
 
 async function build(kind: Kind, sub: Sub, today: string, tomorrow: string): Promise<Payload | null> {
   if (kind === 'habits') {
-    const [habits, checks] = await Promise.all([records(sub.user_id, 'habits'), records(sub.user_id, 'habitChecks', (q) => q.like('id', `%|${today}`))]);
+    // history too, to tell whether a streak is at risk
+    const [habits, checks] = await Promise.all([records(sub.user_id, 'habits'), records(sub.user_id, 'habitChecks', (q) => q.gte('data->>date', addDays(today, -400)).lte('data->>date', today))]);
     return habitReminder(habits, checks, today);
   }
   if (kind === 'weekly' || kind === 'monthly') {

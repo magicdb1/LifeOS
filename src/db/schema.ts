@@ -7,7 +7,7 @@ interface Synced { updatedAt?: number }
 
 import type { Pause } from '../../supabase/functions/reminders/logic';
 export type { Pause };
-export interface Habit extends Synced { id: string; name: string; emoji: string; color: string; createdAt: string; archived: 0 | 1; order: number; /** Missed days per Mon–Sun week that keep the streak alive (0–3, flexible, not fixed days). */ restDays?: number; /** Vacation / sick ranges: those days don't count. */ pauses?: Pause[] }
+export interface Habit extends Synced { id: string; name: string; emoji: string; color: string; createdAt: string; archived: 0 | 1; order: number; /** Missed days per Mon–Sun week that keep the streak alive (0–3, flexible, not fixed days). */ restDays?: number; /** Vacation / sick ranges: those days don't count. */ pauses?: Pause[]; /** Days freezes were bought in the XP shop. */ boughtFreezes?: string[] }
 export interface HabitCheck extends Synced { habitId: string; date: string }
 export type ProjectType = 'projekt' | 'idee';
 export type ProjectStatus = 'aktiv' | 'pausiert' | 'fertig';
@@ -27,6 +27,8 @@ export interface Grade extends Synced { id: string; subjectId: string; date: str
 export type LearnStatus = 'offen' | 'in Arbeit' | 'gelernt';
 export interface LearnItem extends Synced { id: string; title: string; subjectId?: string; status: LearnStatus; date?: string }
 export interface Review extends Synced { id: string; period: 'week' | 'month'; key: string; wins: string; learnings: string; focus: string; updatedAtIso?: string }
+/** Something bought in the XP shop (a freeze, a theme, an avatar). Its cost is subtracted from the XP balance. */
+export interface Purchase extends Synced { id: string; item: string; cost: number; at: string; habitId?: string }
 export interface Setting { key: string; value: unknown }
 export interface Tombstone { tbl: SyncedTable; id: string; updatedAt: number }
 /** A local change waiting to be uploaded. `seq` detects a newer change made while uploading. */
@@ -44,6 +46,7 @@ export class LifeDB extends Dexie {
   categories!: EntityTable<Category, 'id'>;
   todos!: EntityTable<Todo, 'id'>;
   exams!: EntityTable<Exam, 'id'>;
+  purchases!: EntityTable<Purchase, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
   tombstones!: Dexie.Table<Tombstone, [string, string]>;
   outbox!: Dexie.Table<OutboxEntry, [string, string]>;
@@ -66,13 +69,14 @@ export class LifeDB extends Dexie {
     this.version(3).stores({ todos: 'id, [scope+period], period, done, updatedAt' });
     this.version(4).stores({ exams: 'id, date, subjectId, updatedAt' });
     this.version(5).stores({ outbox: '[tbl+id]' });
+    this.version(6).stores({ purchases: 'id, item, updatedAt' });
     installSyncHooks(this);
     this.use(outboxMiddleware);
   }
 }
 
 /** Tables that are synchronised (settings + tombstones stay device-local). */
-export const SYNCED_TABLES = ['habits', 'habitChecks', 'projects', 'logEntries', 'subjects', 'grades', 'learnItems', 'reviews', 'categories', 'todos', 'exams'] as const;
+export const SYNCED_TABLES = ['habits', 'habitChecks', 'projects', 'logEntries', 'subjects', 'grades', 'learnItems', 'reviews', 'categories', 'todos', 'exams', 'purchases'] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 /** Tables included in a backup. */
 export const TABLES = [...SYNCED_TABLES, 'settings'] as const;
@@ -105,7 +109,7 @@ export function markRemote(tx: Transaction | null | undefined) {
   if (idb) (idb as Flagged)[REMOTE] = true; // seen by the middleware below
 }
 
-const SYNCED = new Set<string>(['habits', 'habitChecks', 'projects', 'logEntries', 'subjects', 'grades', 'learnItems', 'reviews', 'categories', 'todos', 'exams']);
+const SYNCED = new Set<string>(SYNCED_TABLES);
 
 /**
  * Low-level middleware: every local write to a synced table also records an outbox entry

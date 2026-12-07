@@ -1,11 +1,15 @@
 import { useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { YearPixels } from '../components/YearPixels';
+import { avatarById } from '../lib/shop';
+import { useSettings } from '../lib/hooks';
 import { Card, Page, ProgressBar, Stat } from '../components/ui';
 import { announce, MAX_LEVEL, useProfile, XP_CHECK, XP_TODO, GRADE_XP, levelTitle, type BadgeState } from '../lib/achievements';
 import { fmt } from '../lib/dates';
 
 export default function Profile() {
   const profile = useProfile();
+  const avatar = avatarById(useSettings().avatar);
   const [params] = useSearchParams();
   // badges or levels reached via sync or older data: unlock (and announce) them now
   useEffect(() => void announce().catch(() => {}), []);
@@ -18,12 +22,10 @@ export default function Profile() {
     <Page title="Profil" subtitle={stats.since ? `dabei seit ${fmt(stats.since)}` : undefined} back={params.get('from') === 'review' ? '/review' : '/'}>
       <Card>
         <div className="flex items-center gap-4">
-          <div className="grid h-20 w-20 shrink-0 place-items-center rounded-full border-4 border-accent bg-accent/15">
-            <div className="text-center leading-none">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">Level</div>
-              <div className="text-3xl font-bold tabular-nums">{lvl.level}</div>
-            </div>
-          </div>
+          <Link to="/shop" className="relative grid h-20 w-20 shrink-0 place-items-center rounded-full border-4 border-accent bg-accent/15 text-4xl" aria-label="Avatar ändern">
+            {avatar.emoji}
+            <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-accent px-2 py-0.5 text-xs font-bold leading-none tabular-nums text-black">Lvl {lvl.level}</span>
+          </Link>
           <div className="min-w-0 flex-1">
             <div className="text-xl font-bold">{lvl.title}</div>
             <div className="text-sm tabular-nums text-muted">{xp.total.toLocaleString('de-CH')} XP total</div>
@@ -53,12 +55,23 @@ export default function Profile() {
         </ul>
       </Card>
 
+      <Link to="/shop" className="block">
+        <Card title="🛒 XP-Shop" action={<span className="text-sm text-accent">Öffnen ›</span>}>
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted">Freezes, Farben & Avatare</span>
+            <span className="font-semibold tabular-nums">{Math.max(0, profile.balance).toLocaleString('de-CH')} XP Guthaben</span>
+          </div>
+        </Card>
+      </Link>
+
       <div className="grid grid-cols-2 gap-3">
         <Stat label="Beste Serie" value={`${stats.bestStreak} 🔥`} hint={`aktuell bis ${stats.currentBest}`} />
         <Stat label="Freezes" value={`${stats.freezes} ❄️`} />
         <Stat label="Habits erledigt" value={stats.checks} hint={`an ${stats.activeDays} Tagen`} />
         <Stat label="Todos erledigt" value={stats.todosDone} />
       </div>
+
+      <YearPixels />
 
       <Card title="🏅 Erfolge" action={<span className="text-sm tabular-nums text-muted">{unlocked}/{badges.length}</span>}>
         <ProgressBar value={unlocked / badges.length} />

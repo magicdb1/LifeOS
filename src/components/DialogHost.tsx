@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Button, Sheet } from './ui';
 import { onDialog, type DialogRequest } from '../lib/dialog';
 
 export function DialogHost() {
   const [d, setD] = useState<DialogRequest | null>(null);
-  useEffect(() => onDialog(setD), []);
+  const open = useRef<DialogRequest | null>(null);
+  useEffect(() => onDialog((x) => { open.current = x; setD(x); }), []);
+  // a question belongs to the page that asked it: leaving the page cancels it
+  const { pathname } = useLocation();
+  useEffect(() => () => open.current?.resolve(null), [pathname]);
   if (!d) return null;
   return (
     <Sheet open onClose={() => d.resolve(null)} title={d.title} closeLabel="Abbrechen">

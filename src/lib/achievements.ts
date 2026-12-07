@@ -120,15 +120,19 @@ export interface Profile {
   badges: BadgeState[];
   xp: XpBreakdown;
   level: Level;
+  /** XP spent in the shop, and what is left to spend (the level counts all XP ever earned). */
+  spent: number;
+  balance: number;
   stats: { checks: number; todosDone: number; bestStreak: number; currentBest: number; freezes: number; activeDays: number; habits: number; since: string | null };
 }
 
 /** Everything the profile page and the level bar need, live. */
 export function useProfile(): Profile | undefined {
   return useLiveQuery(async () => {
-    const [input, seen] = await Promise.all([load(), stored()]);
+    const [input, seen, purchases] = await Promise.all([load(), stored(), db.purchases.toArray()]);
     const badges = withState(input, seen);
     const xp = xpFrom(input, badges);
+    const spent = purchases.reduce((n, p) => n + p.cost, 0);
     const now = parseISO(input.today);
     const per = input.habits.map((h) => streaks(input.checks.get(h.id) ?? new Set(), now, h));
     const days = new Set<string>();
@@ -138,6 +142,8 @@ export function useProfile(): Profile | undefined {
       badges,
       xp,
       level: levelFor(xp.total),
+      spent,
+      balance: xp.total - spent,
       stats: {
         checks: xp.checks / XP_CHECK,
         todosDone: input.todosDone,

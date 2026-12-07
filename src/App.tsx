@@ -15,6 +15,7 @@ import Import from './pages/Import';
 import Review from './pages/Review';
 import Settings from './pages/Settings';
 import Profile from './pages/Profile';
+import Shop from './pages/Shop';
 
 // The page scrolls inside <main>, not the window: start each page at the top
 function ScrollReset() {
@@ -26,14 +27,14 @@ function ScrollReset() {
 }
 
 export default function App() {
-  const { theme } = useSettings();
+  const { theme, accentTheme } = useSettings();
   useEffect(() => {
-    applyTheme(theme);
+    applyTheme(theme, accentTheme);
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const h = () => applyTheme(theme);
+    const h = () => applyTheme(theme, accentTheme);
     mq.addEventListener('change', h);
     return () => mq.removeEventListener('change', h);
-  }, [theme]);
+  }, [theme, accentTheme]);
 
   // A tapped reminder asks the open app to show a page (see public/push-handler.js)
   useEffect(() => {
@@ -62,6 +63,7 @@ export default function App() {
         <Route path="/review" element={<Review />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/profil" element={<Profile />} />
+        <Route path="/shop" element={<Shop />} />
         <Route path="/erfolge" element={<Navigate to="/profil" replace />} />
       </Routes>
       </main>

@@ -27,11 +27,39 @@ export function isDue(time: string | null | undefined, minutes: number) {
 
 const list = (items: string[], max = 3) => (items.length <= max ? items.join(', ') : `${items.slice(0, max).join(', ')} +${items.length - max}`);
 
-/** Habits paused on `today` (vacation, sick) are left out. */
-export function habitReminder(habits: Rec[], checksToday: Rec[], today = ''): Payload | null {
-  const done = new Set(checksToday.map((c) => String(c.data.habitId)));
-  const open = habits.filter((h) => !h.data.archived && !done.has(h.id) && !pauseOn(h.data.pauses as Pause[] | undefined, today)).sort((a, b) => Number(a.data.order ?? 0) - Number(b.data.order ?? 0));
+const habitOpts = (h: Rec): StreakOptions => ({
+  restDays: Number(h.data.restDays ?? 0),
+  pauses: h.data.pauses as Pause[] | undefined,
+  boughtFreezes: h.data.boughtFreezes as string[] | undefined,
+});
+
+/**
+ * Open habits; paused ones (vacation, sick) are left out. `checks` reach back in time (for the
+ * streaks): if leaving a habit undone today would end its streak, the reminder says so.
+ */
+export function habitReminder(habits: Rec[], checks: Rec[], today: string): Payload | null {
+  const byHabit = new Map<string, Set<string>>();
+  for (const c of checks) {
+    const id = String(c.data.habitId);
+    if (!byHabit.has(id)) byHabit.set(id, new Set());
+    byHabit.get(id)!.add(String(c.data.date));
+  }
+  const open = habits
+    .filter((h) => !h.data.archived && !byHabit.get(h.id)?.has(today) && !pauseOn(h.data.pauses as Pause[] | undefined, today))
+    .sort((a, b) => Number(a.data.order ?? 0) - Number(b.data.order ?? 0));
   if (!open.length) return null;
+  const risky = open
+    .map((h) => ({ h, n: streakAtRisk(byHabit.get(h.id) ?? new Set(), today, habitOpts(h)) }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n);
+  if (risky.length) {
+    return {
+      title: risky.length === 1 ? `🔥 Deine ${risky[0].n}er-Serie ist in Gefahr!` : `🔥 ${risky.length} Serien in Gefahr!`,
+      body: `${list(risky.map(({ h, n }) => `${h.data.emoji ?? ''} ${h.data.name} (${n})`.trim()))}: heute noch erledigen, sonst ist die Serie weg.`,
+      url: './#/?check=habits',
+      tag: 'habits',
+    };
+  }
   return {
     title: open.length === 1 ? '🌱 1 Habit noch offen' : `🌱 ${open.length} Habits noch offen`,
     body: list(open.map((h) => `${h.data.emoji ?? ''} ${h.data.name}`.trim())),
@@ -75,7 +103,8 @@ export const MAX_FREEZES = 2;
 
 /** A break for a habit (vacation or sick), both days included. */
 export interface Pause { from: string; to: string; reason: 'urlaub' | 'krank' }
-export interface StreakOptions { restDays?: number; pauses?: Pause[] }
+/** `boughtFreezes`: dates freezes were bought in the XP shop (one entry per freeze). */
+export interface StreakOptions { restDays?: number; pauses?: Pause[]; boughtFreezes?: string[] }
 
 /** The pause covering a date, if any. */
 export const pauseOn = (pauses: Pause[] | undefined, d: string) => pauses?.find((p) => p.from <= d && d <= p.to);
@@ -105,12 +134,15 @@ export interface StreakStats {
  * pause (vacation, sick) are skipped: no miss, no rest day, no freeze; done anyway still counts.
  * Everything is derived from the checks, so it is the same on every device. Also used by the app.
  */
-export function streakStats(dates: Set<string>, today: string, { restDays = 0, pauses }: StreakOptions = {}): StreakStats {
+export function streakStats(dates: Set<string>, today: string, { restDays = 0, pauses, boughtFreezes = [] }: StreakOptions = {}): StreakStats {
   const frozen = new Set<string>();
   const first = [...dates].sort()[0];
-  if (!first) return { current: 0, longest: 0, restLeft: restDays, freezes: 0, nextFreezeIn: FREEZE_EVERY, frozen, earned: 0, breaks: 0 };
-  let longest = 0, run = 0, misses = 0, week = '', freezes = 0, progress = 0, earned = 0, breaks = 0;
+  const bought = boughtFreezes.filter((b) => b <= today);
+  if (!first) return { current: 0, longest: 0, restLeft: restDays, freezes: bought.length, nextFreezeIn: FREEZE_EVERY, frozen, earned: 0, breaks: 0 };
+  let longest = 0, run = 0, misses = 0, week = '', progress = 0, earned = 0, breaks = 0;
+  let freezes = bought.filter((b) => b < first).length; // bought before the first check
   for (let d = first; d <= today; d = addDays(d, 1)) {
+    for (const b of bought) if (b === d) freezes++; // a bought freeze is there from its day on
     const w = weekStart(d);
     if (w !== week) { week = w; misses = 0; }
     if (dates.has(d)) {
@@ -143,6 +175,17 @@ export function streakStats(dates: Set<string>, today: string, { restDays = 0, p
     earned,
     breaks,
   };
+}
+
+/**
+ * The current streak if leaving `today` undone would end it (no rest day, freeze or pause left), else 0.
+ * A day that would just use up a rest day or a freeze is not a risk.
+ */
+export function streakAtRisk(dates: Set<string>, today: string, opts: StreakOptions = {}) {
+  if (dates.has(today) || pauseOn(opts.pauses, today)) return 0;
+  const now = streakStats(dates, today, opts).current;
+  if (!now) return 0;
+  return streakStats(dates, addDays(today, 1), opts).current === 0 ? now : 0;
 }
 
 export function isoWeek(d: string) {
@@ -187,7 +230,7 @@ export function reviewSummary(kind: ReviewKind, r: ReviewRange, habits: Rec[], c
       possible++;
       if (set.has(d)) done++;
     }
-    const streak = streakStats(set, r.to, { restDays: Number(h.data.restDays ?? 0), pauses: h.data.pauses as Pause[] | undefined }).current;
+    const streak = streakStats(set, r.to, habitOpts(h)).current;
     if (streak > best.days) best = { name: `${h.data.emoji ?? ''} ${h.data.name}`.trim(), days: streak };
   }
 

@@ -3,10 +3,12 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { today } from './dates';
 import { db } from '../db/schema';
 import type { Rounding } from './grades';
+import { themeById } from './shop';
 
 export type Theme = 'system' | 'dark' | 'light';
-export interface Settings { rounding: Rounding; theme: Theme; lastBackup: string | null; passMark: number }
-const DEFAULTS: Settings = { rounding: 0.5, theme: 'system', lastBackup: null, passMark: 4 };
+/** `accentTheme` / `avatar`: ids of items from the XP shop (see lib/shop.ts). */
+export interface Settings { rounding: Rounding; theme: Theme; lastBackup: string | null; passMark: number; accentTheme: string | null; avatar: string | null }
+const DEFAULTS: Settings = { rounding: 0.5, theme: 'system', lastBackup: null, passMark: 4, accentTheme: null, avatar: null };
 
 export function useSettings(): Settings {
   const rows = useLiveQuery(() => db.settings.toArray(), []);
@@ -30,8 +32,12 @@ export function useToday() {
   return day;
 }
 
-export function applyTheme(theme: Theme) {
+/** Light/dark mode plus the accent colour bought in the XP shop (none = the stylesheet's green). */
+export function applyTheme(theme: Theme, accentTheme: string | null = null) {
   const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const accent = accentTheme ? themeById(accentTheme) : null;
+  if (accent && accent.cost > 0) document.documentElement.style.setProperty('--accent', dark ? accent.dark : accent.light);
+  else document.documentElement.style.removeProperty('--accent');
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0b0b0f' : '#f4f4f7');
 }
