@@ -18,7 +18,7 @@ export default function HabitDetail() {
   const [range, setRange] = useState(90);
 
   if (!habit || !dates) return null;
-  const s = streaks(dates);
+  const s = streaks(dates, new Date(), habit.restDays);
 
   async function remove() {
     if (!(await confirmDialog(`„${habit!.name}“ löschen?`, 'Das Habit und alle Einträge werden endgültig gelöscht. Wenn du es nur pausieren willst, archiviere es stattdessen.'))) return;
@@ -32,7 +32,7 @@ export default function HabitDetail() {
   return (
     <Page title={`${habit.emoji} ${habit.name}`} subtitle={`seit ${fmt(habit.createdAt)}`} back="/habits">
       <div className="grid grid-cols-2 gap-3">
-        <Stat label="Aktuelle Serie" value={`${s.current} 🔥`} />
+        <Stat label="Aktuelle Serie" value={`${s.current} 🔥`} hint={habit.restDays ? `noch ${s.restLeft} von ${habit.restDays} Ruhetagen diese Woche` : undefined} />
         <Stat label="Längste Serie" value={s.longest} />
         <Stat label="Letzte 30 Tage" value={`${Math.round(rate(dates, 30, habit.createdAt) * 100)}%`} />
         <Stat label="Total erledigt" value={dates.size} />
@@ -71,7 +71,7 @@ export default function HabitDetail() {
       <Button variant="danger" className="w-full" onClick={remove}>
         Löschen
       </Button>
-      <HabitForm key={habit.id + habit.name + habit.color + habit.emoji} open={editing} onClose={() => setEditing(false)} habit={habit} />
+      <HabitForm key={habit.id + habit.name + habit.color + habit.emoji + (habit.restDays ?? 0)} open={editing} onClose={() => setEditing(false)} habit={habit} />
     </Page>
   );
 }

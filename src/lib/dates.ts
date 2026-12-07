@@ -1,4 +1,5 @@
-import { addDays, format, getISOWeek, getISOWeekYear, parseISO, startOfISOWeek, endOfISOWeek, startOfMonth, endOfMonth, subDays, differenceInCalendarDays } from 'date-fns';
+import { addDays, format, getISOWeek, getISOWeekYear, parseISO, startOfISOWeek, endOfISOWeek, startOfMonth, endOfMonth, subDays } from 'date-fns';
+import { streakStats } from '../../supabase/functions/reminders/logic';
 import { de } from 'date-fns/locale';
 
 export const iso = (d: Date) => format(d, 'yyyy-MM-dd');
@@ -41,17 +42,10 @@ export function periodLabel(period: Period, d: Date) {
   return `KW ${getISOWeek(d)} · ${format(a, 'd. MMM', { locale: de })} – ${format(b, 'd. MMM', { locale: de })}`;
 }
 
-/** Current streak (counting back from today, today optional) and longest streak. */
-export function streaks(dates: Set<string>, now = new Date()) {
-  let current = 0;
-  let d = dates.has(iso(now)) ? now : subDays(now, 1);
-  while (dates.has(iso(d))) { current++; d = subDays(d, 1); }
-  const sorted = [...dates].sort();
-  let longest = 0, run = 0, prev: string | null = null;
-  for (const s of sorted) {
-    run = prev && differenceInCalendarDays(parseISO(s), parseISO(prev)) === 1 ? run + 1 : 1;
-    longest = Math.max(longest, run);
-    prev = s;
-  }
-  return { current, longest };
+/**
+ * Current streak (counting back from today, today optional), longest streak and rest days left this week.
+ * `restDays`: missed days per Mon–Sun week that don't break the streak.
+ */
+export function streaks(dates: Set<string>, now = new Date(), restDays = 0) {
+  return streakStats(dates, iso(now), restDays);
 }

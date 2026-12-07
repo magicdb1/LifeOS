@@ -67,7 +67,7 @@ describe('weekly and monthly summary', () => {
     ];
     expect(reviewSummary('weekly', r, habits, checks, todos, grades)).toEqual({
       title: '📊 Deine Woche (KW 50)',
-      body: '🌱 Habits 100% · ✅ 1 Todo erledigt · 📝 Ø 5.50 aus 2 Noten · 🔥 📚 Lesen 11 Tage in Folge',
+      body: '🌱 Habits 100% · ✅ 1 Todo erledigt · 📝 Ø 5.50 aus 2 Noten · 🔥 📚 Lesen 11× in Serie',
       url: './#/review?period=week&ref=2026-12-13',
       tag: 'review-weekly',
     });

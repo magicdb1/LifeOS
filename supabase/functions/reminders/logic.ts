@@ -65,6 +65,36 @@ export const addDays = (d: string, n: number) => {
   return t.toISOString().slice(0, 10);
 };
 const weekday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay(); // 0 = Sunday
+/** Monday of the Mon–Sun week a date is in. */
+const weekStart = (d: string) => addDays(d, -((weekday(d) + 6) % 7));
+
+/**
+ * Streaks counted in done days. `restDays` missed days per Mon–Sun week (any days, not fixed ones)
+ * don't break a streak, they just don't count; one more miss in that week does. Today, while not
+ * done yet, is never a miss. `restLeft`: rest days still free this week (misses before the first
+ * check don't count). Also used by the app (src/lib/dates.ts).
+ */
+export function streakStats(dates: Set<string>, today: string, restDays = 0) {
+  const first = [...dates].sort()[0];
+  if (!first) return { current: 0, longest: 0, restLeft: restDays };
+  let current = -1, longest = 0, run = 0, misses = 0, week = '';
+  for (let d = today; d >= first; d = addDays(d, -1)) {
+    const w = weekStart(d);
+    if (w !== week) { week = w; misses = 0; }
+    if (dates.has(d)) run++;
+    else if (d !== today && ++misses > restDays) {
+      if (current < 0) current = run;
+      longest = Math.max(longest, run);
+      run = 0;
+      misses = 0; // the older run only sees the misses before this day
+    }
+  }
+  if (current < 0) current = run;
+  longest = Math.max(longest, run);
+  let used = 0;
+  for (let d = weekStart(today); d < today; d = addDays(d, 1)) if (d >= first && !dates.has(d)) used++;
+  return { current, longest, restLeft: Math.max(0, restDays - used) };
+}
 
 export function isoWeek(d: string) {
   const t = new Date(`${d}T00:00:00Z`);
@@ -108,8 +138,7 @@ export function reviewSummary(kind: ReviewKind, r: ReviewRange, habits: Rec[], c
       possible++;
       if (set.has(d)) done++;
     }
-    let d = set.has(r.to) ? r.to : addDays(r.to, -1), streak = 0;
-    while (set.has(d)) { streak++; d = addDays(d, -1); }
+    const streak = streakStats(set, r.to, Number(h.data.restDays ?? 0)).current;
     if (streak > best.days) best = { name: `${h.data.emoji ?? ''} ${h.data.name}`.trim(), days: streak };
   }
 
@@ -122,7 +151,7 @@ export function reviewSummary(kind: ReviewKind, r: ReviewRange, habits: Rec[], c
   if (possible) parts.push(`🌱 Habits ${Math.round((done / possible) * 100)}%`);
   if (todosDone) parts.push(`✅ ${todosDone} ${todosDone === 1 ? 'Todo' : 'Todos'} erledigt`);
   if (avg !== null) parts.push(`📝 Ø ${avg.toFixed(2)} aus ${gs.length} ${gs.length === 1 ? 'Note' : 'Noten'}`);
-  if (best.days >= 3) parts.push(`🔥 ${best.name} ${best.days} Tage in Folge`);
+  if (best.days >= 3) parts.push(`🔥 ${best.name} ${best.days}× in Serie`);
   if (!parts.length) return null;
   return { title: `📊 ${r.label}`, body: parts.join(' · '), url: r.url, tag: `review-${kind}` };
 }

@@ -5,7 +5,7 @@ import { stamp } from './clock';
 /** Every synced row carries `updatedAt` (ms since epoch), stamped automatically by hooks below. */
 interface Synced { updatedAt?: number }
 
-export interface Habit extends Synced { id: string; name: string; emoji: string; color: string; createdAt: string; archived: 0 | 1; order: number }
+export interface Habit extends Synced { id: string; name: string; emoji: string; color: string; createdAt: string; archived: 0 | 1; order: number; /** Missed days per Mon–Sun week that keep the streak alive (0–3, flexible, not fixed days). */ restDays?: number }
 export interface HabitCheck extends Synced { habitId: string; date: string }
 export type ProjectType = 'projekt' | 'idee';
 export type ProjectStatus = 'aktiv' | 'pausiert' | 'fertig';

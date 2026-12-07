@@ -16,12 +16,12 @@ export async function toggleCheck(habitId: string, date: string) {
   return checked;
 }
 
-/** 🎉 when today's check completes a 7/14/30/… day streak. */
+/** 🎉 when today's check completes a 7/14/30/… streak (done days; rest days don't count). */
 async function celebrate(habitId: string) {
   const [habit, rows] = await Promise.all([db.habits.get(habitId), db.habitChecks.where('habitId').equals(habitId).toArray()]);
-  const { current } = streaks(new Set(rows.map((r) => r.date)));
+  const { current } = streaks(new Set(rows.map((r) => r.date)), new Date(), habit?.restDays);
   if (habit && MILESTONES.includes(current)) {
-    toast(`🎉 ${current} Tage in Folge: ${habit.emoji} ${habit.name}. ${milestoneText(current)}`, { ms: 6000 });
+    toast(habit.restDays ? `🎉 ${current}× in Serie: ${habit.emoji} ${habit.name}. Stark drangeblieben!` : `🎉 ${current} Tage in Folge: ${habit.emoji} ${habit.name}. ${milestoneText(current)}`, { ms: 6000 });
     if ('vibrate' in navigator) navigator.vibrate?.([30, 60, 30]);
   }
 }

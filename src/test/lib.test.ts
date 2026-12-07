@@ -39,8 +39,22 @@ describe('dates', () => {
   it('computes streaks', () => {
     const now = new Date(2026, 11, 7);
     const s = streaks(new Set(['2026-12-07', '2026-12-06', '2026-12-05', '2026-12-01', '2026-12-02']), now);
-    expect(s).toEqual({ current: 3, longest: 3 });
+    expect(s).toEqual({ current: 3, longest: 3, restLeft: 0 });
     expect(streaks(new Set(['2026-12-06']), now).current).toBe(1); // today not yet done
+  });
+  it('keeps streaks through flexible rest days', () => {
+    const mon = new Date(2026, 11, 7); // Monday, KW 50
+    // KW 49 (Mo 30.11.–So 6.12.): gym Mo, Mi, Do, Sa, So → 2 misses (Di, Fr)
+    const gym = new Set(['2026-11-30', '2026-12-02', '2026-12-03', '2026-12-05', '2026-12-06', '2026-12-07']);
+    expect(streaks(gym, mon, 0).current).toBe(3); // without rest days Fr breaks it
+    expect(streaks(gym, mon, 2)).toEqual({ current: 6, longest: 6, restLeft: 2 });
+    expect(streaks(gym, mon, 1).current).toBe(5); // 2nd miss (Di) breaks it
+    // today not done yet and yesterday a rest day: still alive
+    const fri = new Date(2026, 11, 11);
+    const s = streaks(new Set(['2026-12-07', '2026-12-08', '2026-12-10']), fri, 2);
+    expect(s).toEqual({ current: 3, longest: 3, restLeft: 1 });
+    // 3rd miss in a week with 2 rest days breaks it
+    expect(streaks(new Set(['2026-12-07']), fri, 2).current).toBe(0);
   });
   it('creates ISO week keys', () => {
     expect(periodKey('week', new Date(2026, 11, 7))).toBe('2026-W50');

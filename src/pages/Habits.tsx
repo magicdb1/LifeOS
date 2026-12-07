@@ -47,7 +47,7 @@ export default function Habits() {
           )}
           {habits.map((h, i) => {
             const set = checks.get(h.id) ?? new Set<string>();
-            const s = streaks(set);
+            const s = streaks(set, new Date(), h.restDays);
             return (
               <Card key={h.id}>
                 <div className="mb-3 flex items-center gap-2">

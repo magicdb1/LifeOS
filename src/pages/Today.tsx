@@ -63,7 +63,7 @@ export default function Today() {
               {habits?.map((h) => {
                 const set = checks?.get(h.id);
                 const checked = !!set?.has(t);
-                const s = set ? streaks(set).current : 0;
+                const s = set ? streaks(set, new Date(), h.restDays).current : 0;
                 return (
                   <li key={h.id}>
                     <button
