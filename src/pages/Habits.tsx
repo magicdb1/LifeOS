@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/schema';
+import { Card, Empty, IconButton, Page, Button } from '../components/ui';
+import { HeatmapGrid } from '../components/HeatmapGrid';
+import { HabitForm } from '../components/HabitForm';
+import { rate, totalLevel, useActiveHabits, useChecks } from '../lib/habits';
+import { streaks } from '../lib/dates';
+
+export default function Habits() {
+  const habits = useActiveHabits();
+  const checks = useChecks();
+  const archived = useLiveQuery(() => db.habits.where('archived').equals(1).toArray(), []);
+  const [adding, setAdding] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+
+  async function move(index: number, dir: -1 | 1) {
+    if (!habits) return;
+    const ids = habits.map((h) => h.id);
+    const j = index + dir;
+    if (j < 0 || j >= ids.length) return;
+    [ids[index], ids[j]] = [ids[j], ids[index]];
+    await db.transaction('rw', db.habits, () => Promise.all(ids.map((id, order) => db.habits.update(id, { order }))));
+  }
+
+  if (!habits || !checks) return null;
+
+  return (
+    <Page
+      title="Habits"
+      subtitle="Die letzten 90 Tage"
+      action={
+        <IconButton onClick={() => { setFormKey((k) => k + 1); setAdding(true); }} aria-label="Habit hinzufügen">
+          +
+        </IconButton>
+      }
+    >
+      {habits.length === 0 ? (
+        <Empty icon="🌱" text="Noch keine Habits. Lege dein erstes an!">
+          <Button onClick={() => setAdding(true)}>Habit anlegen</Button>
+        </Empty>
+      ) : (
+        <>
+          <Card title="Alle Habits">
+            <HeatmapGrid level={(d) => totalLevel(habits, checks, d)} />
+          </Card>
+          {habits.map((h, i) => {
+            const set = checks.get(h.id) ?? new Set<string>();
+            const s = streaks(set);
+            return (
+              <Card key={h.id} className="!p-3">
+                <div className="mb-2 flex items-center gap-2">
+                  <Link to={`/habits/${h.id}`} className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="text-xl">{h.emoji}</span>
+                    <span className="truncate font-semibold">{h.name}</span>
+                  </Link>
+                  <span className="text-xs text-muted tabular-nums">🔥 {s.current} · {Math.round(rate(set, 30, h.createdAt) * 100)}%</span>
+                  <div className="flex flex-col text-[10px] leading-none text-muted">
+                    <button disabled={i === 0} onClick={() => move(i, -1)} className="px-1 disabled:opacity-20">▲</button>
+                    <button disabled={i === habits.length - 1} onClick={() => move(i, 1)} className="px-1 disabled:opacity-20">▼</button>
+                  </div>
+                </div>
+                <Link to={`/habits/${h.id}`}>
+                  <HeatmapGrid compact color={h.color} level={(d) => (set.has(d) ? 4 : 0)} />
+                </Link>
+              </Card>
+            );
+          })}
+        </>
+      )}
+      {archived && archived.length > 0 && (
+        <Card title="Archiviert">
+          <ul className="divide-y divide-line">
+            {archived.map((h) => (
+              <li key={h.id} className="flex items-center justify-between py-2">
+                <Link to={`/habits/${h.id}`} className="text-muted">
+                  {h.emoji} {h.name}
+                </Link>
+                <button className="text-sm text-accent" onClick={() => db.habits.update(h.id, { archived: 0 })}>
+                  Wiederherstellen
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      <HabitForm key={formKey} open={adding} onClose={() => setAdding(false)} />
+    </Page>
+  );
+}

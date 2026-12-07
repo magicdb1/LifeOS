@@ -1,0 +1,76 @@
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/schema';
+import { Button, Card, Page, Stat, haptic } from '../components/ui';
+import { HeatmapGrid } from '../components/HeatmapGrid';
+import { HabitForm } from '../components/HabitForm';
+import { rate, toggleCheck } from '../lib/habits';
+import { fmt, streaks } from '../lib/dates';
+
+export default function HabitDetail() {
+  const id = Number(useParams().id);
+  const nav = useNavigate();
+  const habit = useLiveQuery(() => db.habits.get(id), [id]);
+  const dates = useLiveQuery(async () => new Set((await db.habitChecks.where('habitId').equals(id).toArray()).map((c) => c.date)), [id]);
+  const [editing, setEditing] = useState(false);
+  const [range, setRange] = useState(90);
+
+  if (!habit || !dates) return null;
+  const s = streaks(dates);
+
+  async function remove() {
+    if (!confirm(`„${habit!.name}“ und alle Einträge endgültig löschen?`)) return;
+    await db.transaction('rw', db.habits, db.habitChecks, async () => {
+      await db.habitChecks.where('habitId').equals(id).delete();
+      await db.habits.delete(id);
+    });
+    nav('/habits');
+  }
+
+  return (
+    <Page title={`${habit.emoji} ${habit.name}`} subtitle={`seit ${fmt(habit.createdAt)}`} back="/habits">
+      <div className="grid grid-cols-2 gap-3">
+        <Stat label="Aktuelle Serie" value={`${s.current} 🔥`} />
+        <Stat label="Längste Serie" value={s.longest} />
+        <Stat label="Letzte 30 Tage" value={`${Math.round(rate(dates, 30, habit.createdAt) * 100)}%`} />
+        <Stat label="Total erledigt" value={dates.size} />
+      </div>
+      <Card
+        title={`${range} Tage`}
+        action={
+          <div className="flex gap-2 text-xs">
+            {[90, 180, 365].map((r) => (
+              <button key={r} onClick={() => setRange(r)} className={r === range ? 'font-semibold text-accent' : 'text-muted'}>
+                {r}T
+              </button>
+            ))}
+          </div>
+        }
+      >
+        <HeatmapGrid
+          days={range}
+          color={habit.color}
+          level={(d) => (dates.has(d) ? 4 : 0)}
+          onTap={(d) => {
+            haptic();
+            toggleCheck(id, d);
+          }}
+        />
+        <p className="mt-2 text-xs text-muted">Tippe auf einen Tag, um ihn nachträglich ab- oder auszuhaken.</p>
+      </Card>
+      <div className="grid grid-cols-2 gap-3">
+        <Button variant="secondary" onClick={() => setEditing(true)}>
+          Bearbeiten
+        </Button>
+        <Button variant="secondary" onClick={() => db.habits.update(id, { archived: habit.archived ? 0 : 1 })}>
+          {habit.archived ? 'Wiederherstellen' : 'Archivieren'}
+        </Button>
+      </div>
+      <Button variant="danger" className="w-full" onClick={remove}>
+        Löschen
+      </Button>
+      <HabitForm key={habit.id + habit.name + habit.color + habit.emoji} open={editing} onClose={() => setEditing(false)} habit={habit} />
+    </Page>
+  );
+}

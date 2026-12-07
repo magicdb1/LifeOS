@@ -1,0 +1,208 @@
+import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { addMonths, addWeeks, isAfter, parseISO } from 'date-fns';
+import { db, type Review as ReviewT } from '../db/schema';
+import { Card, Label, Page, Segmented, Stat, Textarea } from '../components/ui';
+import { MOODS } from '../components/LogParts';
+import { iso, periodKey, periodLabel, periodRange, rangeDays, today, type Period } from '../lib/dates';
+import { weightedAverage, gradeColor } from '../lib/grades';
+
+function Delta({ now, before, unit = '', invert = false }: { now: number | null; before: number | null; unit?: string; invert?: boolean }) {
+  if (now === null || before === null) return null;
+  const d = now - before;
+  if (Math.abs(d) < 0.005) return <span className="text-muted">= wie davor</span>;
+  const good = invert ? d < 0 : d > 0;
+  return (
+    <span className={good ? 'text-emerald-400' : 'text-rose-400'}>
+      {d > 0 ? '↑' : '↓'} {Math.abs(Math.round(d * 10) / 10)}
+      {unit} vs. davor
+    </span>
+  );
+}
+
+async function summarize(period: Period, ref: Date) {
+  const [from, to] = periodRange(period, ref);
+  const end = isAfter(to, new Date()) ? new Date() : to;
+  const days = from > end ? [] : rangeDays(from, end);
+  const a = iso(from), b = iso(to);
+  const [habits, checks, entries, projects, grades, subjects] = await Promise.all([
+    db.habits.toArray(),
+    db.habitChecks.where('date').between(a, b, true, true).toArray(),
+    db.logEntries.where('date').between(a, b, true, true).toArray(),
+    db.projects.toArray(),
+    db.grades.where('date').between(a, b, true, true).toArray(),
+    db.subjects.toArray(),
+  ]);
+  const habitStats = habits
+    .filter((h) => !h.archived || checks.some((c) => c.habitId === h.id))
+    .map((h) => {
+      const valid = days.filter((d) => d >= h.createdAt.slice(0, 10));
+      const done = new Set(checks.filter((c) => c.habitId === h.id).map((c) => c.date));
+      return { habit: h, days, done, rate: valid.length ? valid.filter((d) => done.has(d)).length / valid.length : null };
+    })
+    .filter((h) => h.rate !== null);
+  const rates = habitStats.map((h) => h.rate!);
+  const projCount = new Map<number, number>();
+  for (const e of entries) if (e.projectId) projCount.set(e.projectId, (projCount.get(e.projectId) ?? 0) + 1);
+  const moods = entries.filter((e) => e.mood).map((e) => e.mood!);
+  const newIdeas = projects.filter((p) => p.type === 'idee' && p.createdAt.slice(0, 10) >= a && p.createdAt.slice(0, 10) <= b);
+  return {
+    habitStats,
+    habitRate: rates.length ? rates.reduce((s, r) => s + r, 0) / rates.length : null,
+    entries: entries.length,
+    activeDays: new Set(entries.map((e) => e.date)).size,
+    topProjects: [...projCount.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([id, n]) => ({ project: projects.find((p) => p.id === id), n })),
+    newIdeas,
+    grades: grades.map((g) => ({ ...g, subject: subjects.find((s) => s.id === g.subjectId)?.name ?? '?' })),
+    gradeAvg: weightedAverage(grades),
+    mood: moods.length ? moods.reduce((s, m) => s + m, 0) / moods.length : null,
+  };
+}
+
+export default function Review() {
+  const [period, setPeriod] = useState<Period>('week');
+  const [ref, setRef] = useState(new Date());
+  const key = periodKey(period, ref);
+  const shift = (n: number) => setRef((r) => (period === 'week' ? addWeeks(r, n) : addMonths(r, n)));
+  const isCurrent = key === periodKey(period, new Date());
+
+  const data = useLiveQuery(async () => {
+    const prevRef = period === 'week' ? addWeeks(ref, -1) : addMonths(ref, -1);
+    const [now, prev] = await Promise.all([summarize(period, ref), summarize(period, prevRef)]);
+    return { now, prev };
+  }, [period, key]);
+  const saved = useLiveQuery(() => db.reviews.where('[period+key]').equals([period, key]).first(), [period, key]);
+  const archive = useLiveQuery(() => db.reviews.filter((r) => r.period === period).toArray(), [period]);
+
+  const [form, setForm] = useState({ wins: '', learnings: '', focus: '' });
+  useEffect(() => {
+    setForm({ wins: saved?.wins ?? '', learnings: saved?.learnings ?? '', focus: saved?.focus ?? '' });
+  }, [saved?.id, key, period]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function persist(next = form) {
+    const empty = !next.wins.trim() && !next.learnings.trim() && !next.focus.trim();
+    if (saved) {
+      if (empty) await db.reviews.delete(saved.id);
+      else await db.reviews.update(saved.id, { ...next, updatedAt: new Date().toISOString() });
+    } else if (!empty) await db.reviews.add({ period, key, ...next, updatedAt: new Date().toISOString() } as ReviewT);
+  }
+
+  const n = data?.now, p = data?.prev;
+  const label = periodLabel(period, ref);
+  const t = today();
+
+  return (
+    <Page title="Rückblick" subtitle={label}>
+      <Segmented value={period} onChange={(v) => { setPeriod(v); setRef(new Date()); }} options={[{ value: 'week', label: 'Woche' }, { value: 'month', label: 'Monat' }]} />
+      <div className="flex items-center justify-between">
+        <button onClick={() => shift(-1)} className="rounded-xl bg-card2 px-4 py-2 text-sm">‹ Vorher</button>
+        {!isCurrent && <button onClick={() => setRef(new Date())} className="text-sm text-accent">Heute</button>}
+        <button onClick={() => shift(1)} disabled={isCurrent} className="rounded-xl bg-card2 px-4 py-2 text-sm disabled:opacity-30">Nächste ›</button>
+      </div>
+
+      {n && p && (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Stat label="Habit-Quote" value={n.habitRate === null ? '–' : `${Math.round(n.habitRate * 100)}%`} hint={<Delta now={n.habitRate === null ? null : n.habitRate * 100} before={p.habitRate === null ? null : p.habitRate * 100} unit="%" />} />
+            <Stat label="Log-Einträge" value={n.entries} hint={<Delta now={n.entries} before={p.entries} />} />
+            <Stat label="Noten-Schnitt" value={n.gradeAvg === null ? '–' : n.gradeAvg.toFixed(2)} className={gradeColor(n.gradeAvg)} hint={`${n.grades.length} neue Noten`} />
+            <Stat label="Stimmung" value={n.mood === null ? '–' : MOODS[Math.round(n.mood) - 1]} hint={<Delta now={n.mood} before={p.mood} />} />
+          </div>
+
+          {n.habitStats.length > 0 && (
+            <Card title="Habits">
+              <ul className="space-y-3">
+                {n.habitStats.map(({ habit, days, done, rate }) => (
+                  <li key={habit.id}>
+                    <div className="mb-1 flex justify-between text-sm">
+                      <span>{habit.emoji} {habit.name}</span>
+                      <span className="tabular-nums text-muted">{Math.round(rate! * 100)}%</span>
+                    </div>
+                    <div className="flex flex-wrap gap-[3px]">
+                      {days.map((d) => (
+                        <span key={d} title={d} className={`h-3.5 w-3.5 rounded-[3px] ${done.has(d) ? '' : 'bg-heat-0'} ${d === t ? 'ring-1 ring-fg/60' : ''}`} style={done.has(d) ? { background: habit.color } : undefined} />
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <Card title="Projekte & Ideen">
+            <p className="text-sm text-muted">{n.entries} Einträge an {n.activeDays} Tagen</p>
+            {n.topProjects.length > 0 && (
+              <ul className="mt-2 space-y-1 text-sm">
+                {n.topProjects.map(({ project, n: count }) => project && (
+                  <li key={project.id} className="flex justify-between">
+                    <span style={{ color: project.color }}>● <span className="text-fg">{project.name}</span></span>
+                    <span className="text-muted">{count}×</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {n.newIdeas.length > 0 && <p className="mt-2 text-sm">💡 Neue Ideen: {n.newIdeas.map((i) => i.name).join(', ')}</p>}
+          </Card>
+
+          {n.grades.length > 0 && (
+            <Card title="Neue Noten">
+              <ul className="space-y-1 text-sm">
+                {n.grades.map((g) => (
+                  <li key={g.id} className="flex justify-between">
+                    <span className="truncate">{g.subject}{g.title && <span className="text-muted"> · {g.title}</span>}</span>
+                    <span className={`font-bold ${gradeColor(g.value)}`}>{g.value}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </>
+      )}
+
+      <Card title="Reflexion">
+        <div className="space-y-3">
+          {([
+            ['wins', 'Was lief gut? 🎉'],
+            ['learnings', 'Was habe ich gelernt? 🧠'],
+            ['focus', period === 'week' ? 'Fokus nächste Woche 🎯' : 'Fokus nächster Monat 🎯'],
+          ] as const).map(([field, text]) => (
+            <Label key={field} text={text}>
+              <Textarea rows={3} value={form[field]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))} onBlur={() => persist()} />
+            </Label>
+          ))}
+          <p className="text-xs text-muted">Wird automatisch gespeichert.</p>
+        </div>
+      </Card>
+
+      {archive && archive.length > 0 && (
+        <Card title="Archiv">
+          <ul className="-my-2 divide-y divide-line">
+            {[...archive].sort((x, y) => y.key.localeCompare(x.key)).map((r) => (
+              <li key={r.id}>
+                <button
+                  className="w-full py-2 text-left"
+                  onClick={() => {
+                    const d = r.period === 'week' ? isoWeekToDate(r.key) : parseISO(`${r.key}-01`);
+                    setRef(d);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  <div className={`text-sm ${r.key === key ? 'text-accent' : ''}`}>{periodLabel(r.period, r.period === 'week' ? isoWeekToDate(r.key) : parseISO(`${r.key}-01`))}</div>
+                  <div className="truncate text-xs text-muted">{r.wins || r.learnings || r.focus}</div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </Page>
+  );
+}
+
+function isoWeekToDate(key: string) {
+  const [y, w] = key.split('-W').map(Number);
+  const jan4 = new Date(y, 0, 4);
+  const monday = new Date(jan4);
+  monday.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (w - 1) * 7);
+  return monday;
+}

@@ -1,0 +1,91 @@
+import { useEffect, useState } from 'react';
+import { db, setSetting } from '../db/schema';
+import { Button, Card, Label, Page, Segmented } from '../components/ui';
+import { exportBackup, importBackup, wipeAll } from '../lib/backup';
+import { useSettings, type Theme } from '../lib/hooks';
+import type { Rounding } from '../lib/grades';
+import { fmt } from '../lib/dates';
+
+export default function Settings() {
+  const s = useSettings();
+  const [msg, setMsg] = useState<string | null>(null);
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+  const [usage, setUsage] = useState<string | null>(null);
+
+  useEffect(() => {
+    navigator.storage?.persisted?.().then(setPersisted).catch(() => {});
+    navigator.storage?.estimate?.().then((e) => e.usage !== undefined && setUsage(`${(e.usage / 1024).toFixed(0)} KB`)).catch(() => {});
+  }, []);
+
+  async function doExport() {
+    try {
+      const ok = await exportBackup();
+      if (ok) setMsg('✅ Backup erstellt.');
+    } catch (e) {
+      setMsg(`❌ ${(e as Error).message}`);
+    }
+  }
+
+  async function doImport(f?: File) {
+    if (!f) return;
+    if (!confirm('Alle aktuellen Daten werden durch das Backup ersetzt. Fortfahren?')) return;
+    try {
+      await importBackup(f);
+      setMsg('✅ Backup wiederhergestellt.');
+    } catch (e) {
+      setMsg(`❌ ${(e as Error).message}`);
+    }
+  }
+
+  async function doWipe() {
+    if (!confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden.')) return;
+    if (!confirm('Ganz sicher? Hast du ein Backup?')) return;
+    await wipeAll();
+    setMsg('Alle Daten gelöscht.');
+  }
+
+  return (
+    <Page title="Einstellungen" back="/">
+      {msg && <div className="rounded-xl bg-card2 p-3 text-sm">{msg}</div>}
+
+      <Card title="Backup">
+        <p className="mb-3 text-sm text-muted">
+          Deine Daten liegen nur auf diesem Gerät. Speichere regelmässig ein Backup, z.B. in iCloud Drive über „In Dateien sichern“.
+          <br />
+          Letztes Backup: <b className="text-fg">{s.lastBackup ? fmt(s.lastBackup, 'd. MMM yyyy, HH:mm') : 'noch nie'}</b>
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button onClick={doExport}>Backup erstellen</Button>
+          <label className="cursor-pointer rounded-xl border border-line bg-card2 px-4 py-2.5 text-center text-sm active:scale-95">
+            Wiederherstellen
+            <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { doImport(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+        </div>
+      </Card>
+
+      <Card title="Darstellung">
+        <Segmented<Theme> value={s.theme} onChange={(v) => setSetting('theme', v)} options={[{ value: 'system', label: 'System' }, { value: 'dark', label: 'Dunkel' }, { value: 'light', label: 'Hell' }]} />
+      </Card>
+
+      <Card title="Noten">
+        <Label text="Zeugnisnote runden auf">
+          <Segmented<string> value={String(s.rounding)} onChange={(v) => setSetting('rounding', Number(v) as Rounding)} options={[{ value: '0.5', label: '0.5' }, { value: '0.1', label: '0.1' }, { value: '0.01', label: 'exakt' }]} />
+        </Label>
+      </Card>
+
+      <Card title="Speicher">
+        <p className="text-sm text-muted">
+          Dauerhafter Speicher: <b className="text-fg">{persisted === null ? 'unbekannt' : persisted ? 'aktiv ✅' : 'nicht garantiert'}</b>
+          {usage && <> · belegt: {usage}</>}
+        </p>
+        {persisted === false && <p className="mt-1 text-xs text-muted">Tipp: Füge die App zum Home-Bildschirm hinzu, dann löscht iOS die Daten nicht automatisch.</p>}
+      </Card>
+
+      <Card title="Gefahrenzone">
+        <Button variant="danger" className="w-full" onClick={doWipe}>Alle Daten löschen</Button>
+      </Card>
+
+      <p className="text-center text-xs text-muted">LifeOS · DB v{db.verno}</p>
+    </Page>
+  );
+}

@@ -1,0 +1,50 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { subDays } from 'date-fns';
+import { db, type Habit } from '../db/schema';
+import { iso } from './dates';
+
+export async function toggleCheck(habitId: number, date: string) {
+  const existing = await db.habitChecks.get([habitId, date]);
+  if (existing) await db.habitChecks.delete([habitId, date]);
+  else await db.habitChecks.put({ habitId, date });
+  return !existing;
+}
+
+export function useActiveHabits() {
+  return useLiveQuery(() => db.habits.where('archived').equals(0).sortBy('order'), []);
+}
+
+/** Map habitId -> Set of checked dates within the last `days` days (plus all for streaks if `all`). */
+export function useChecks(days?: number) {
+  return useLiveQuery(async () => {
+    const from = days ? iso(subDays(new Date(), days)) : '0000';
+    const rows = await db.habitChecks.where('date').aboveOrEqual(from).toArray();
+    const map = new Map<number, Set<string>>();
+    for (const r of rows) {
+      if (!map.has(r.habitId)) map.set(r.habitId, new Set());
+      map.get(r.habitId)!.add(r.date);
+    }
+    return map;
+  }, [days]);
+}
+
+/** Fraction of active habits done on a date → heat level 0–4. */
+export function totalLevel(habits: Habit[], checks: Map<number, Set<string>>, date: string) {
+  const relevant = habits.filter((h) => h.createdAt.slice(0, 10) <= date);
+  if (!relevant.length) return 0;
+  const done = relevant.filter((h) => checks.get(h.id)?.has(date)).length;
+  if (!done) return 0;
+  return Math.max(1, Math.ceil((done / relevant.length) * 4));
+}
+
+export function rate(dates: Set<string> | undefined, days: number, createdAt: string) {
+  const start = createdAt.slice(0, 10);
+  let possible = 0, done = 0;
+  for (let i = 0; i < days; i++) {
+    const d = iso(subDays(new Date(), i));
+    if (d < start) break;
+    possible++;
+    if (dates?.has(d)) done++;
+  }
+  return possible ? done / possible : 0;
+}
