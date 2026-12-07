@@ -1,5 +1,5 @@
 import { db, categoryId, type Category, type Grade, type Subject } from '../../db/schema';
-import { parseDate, gradeKey } from './types';
+import { parseDate } from './types';
 
 /** Grade overview copied from the schulNetz portal ("Notenübersicht von …"). */
 export interface SnModule { code: string; name: string; grades: { value: number; date: string }[]; portalAvg?: number }
@@ -111,7 +111,9 @@ export async function commitSchulnetz(ov: SnOverview, catOf: Record<string, stri
 
     // 2. Subjects + grades, skipping grades that already exist
     const subjects = await db.subjects.toArray();
-    const existing = new Set((await db.grades.toArray()).map((g) => gradeKey(g.subjectId, g.date, g.value, g.title)));
+    // match on subject + date + value only: a grade entered by hand (with a title) must not be imported twice
+    const sameGrade = (sid: string, date: string, value: number) => `${sid}|${date}|${value}`;
+    const existing = new Set((await db.grades.toArray()).map((g) => sameGrade(g.subjectId, g.date, g.value)));
     let added = 0, skipped = 0, newSubjects = 0;
     for (const m of ov.modules) {
       if (!m.grades.length && !includeEmpty) continue;
@@ -123,7 +125,7 @@ export async function commitSchulnetz(ov: SnOverview, catOf: Record<string, stri
         newSubjects++;
       } // existing subjects keep their Bereich (it may have been changed by hand)
       for (const g of m.grades) {
-        const k = gradeKey(s.id, g.date, g.value, '');
+        const k = sameGrade(s.id, g.date, g.value);
         if (existing.has(k)) { skipped++; continue; }
         existing.add(k);
         await db.grades.add({ subjectId: s.id, date: g.date, value: g.value, weight: 1, title: '', semester } as Grade);

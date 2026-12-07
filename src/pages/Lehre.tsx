@@ -5,6 +5,7 @@ import { db } from '../db/schema';
 import { Button, Card, Empty, IconButton, Page, ProgressBar, Stat } from '../components/ui';
 import { GradeForm, LearnList, SubjectForm } from '../components/LehreForms';
 import { CategoriesSheet, useCategories } from '../components/Categories';
+import { ExamsCard } from '../components/Exams';
 import { formatGrade, gradeColor } from '../lib/grades';
 import { categoryStats, finalGrade, semestersOf, subjectStats } from '../lib/lehre';
 import { useSettings } from '../lib/hooks';
@@ -57,6 +58,8 @@ export default function Lehre() {
             <Stat label="Noten" value={stats.reduce((n, s) => n + s.grades.length, 0)} />
             <Stat label="Ungenügend" value={insufficient} className={insufficient ? 'text-rose-400' : ''} />
           </div>
+
+          <ExamsCard />
 
           {cats.map(({ category, subjects: rows, avg: catAvg }) => {
             if (!rows.length) return null;

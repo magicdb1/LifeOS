@@ -5,6 +5,7 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { db, type Grade } from '../db/schema';
 import { Button, Card, Empty, Page, Stat } from '../components/ui';
 import { GradeForm, LearnList, SubjectForm } from '../components/LehreForms';
+import { ExamsCard } from '../components/Exams';
 import { formatGrade, gradeColor, roundGrade, weightedAverage } from '../lib/grades';
 import { useSettings } from '../lib/hooks';
 import { fmt } from '../lib/dates';
@@ -32,7 +33,8 @@ export default function SubjectDetail() {
 
   async function remove() {
     if (!confirm(`Fach „${subject!.name}“ inkl. ${grades!.length} Noten löschen?`)) return;
-    await db.transaction('rw', db.subjects, db.grades, db.learnItems, async () => {
+    await db.transaction('rw', [db.subjects, db.grades, db.learnItems, db.exams], async () => {
+      await db.exams.where('subjectId').equals(id).modify({ subjectId: undefined });
       await db.grades.where('subjectId').equals(id).delete();
       await db.learnItems.where('subjectId').equals(id).modify({ subjectId: undefined });
       await db.subjects.delete(id);
@@ -71,6 +73,8 @@ export default function SubjectDetail() {
           </div>
         </Card>
       )}
+
+      <ExamsCard subjectId={id} />
 
       <Card title="Noten" action={<button className="text-sm text-accent" onClick={() => { setK((x) => x + 1); setEdit({ kind: 'grade' }); }}>+ Note</button>}>
         {grades.length === 0 ? (

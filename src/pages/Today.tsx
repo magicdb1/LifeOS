@@ -4,6 +4,7 @@ import { differenceInDays } from 'date-fns';
 import { db } from '../db/schema';
 import { Card, Empty, IconButton, Page, ProgressBar, haptic } from '../components/ui';
 import { TodoAdd, TodoItem } from '../components/TodoParts';
+import { ExamsCard } from '../components/Exams';
 import { currentKey, useOverdue, useTodos } from '../lib/todos';
 import { toggleCheck, useActiveHabits, useChecks } from '../lib/habits';
 import { fmt, streaks, today } from '../lib/dates';
@@ -89,6 +90,8 @@ export default function Today() {
           </>
         )}
       </Card>
+
+      <ExamsCard withinDays={14} hideWhenEmpty />
 
       <Card
         title="Todos heute"

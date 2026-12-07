@@ -49,12 +49,12 @@ export function SubjectForm({ open, onClose, subject }: { open: boolean; onClose
   );
 }
 
-export function GradeForm({ open, onClose, subjects, grade, subjectId }: { open: boolean; onClose: () => void; subjects: Subject[]; grade?: Grade; subjectId?: string }) {
+export function GradeForm({ open, onClose, subjects, grade, subjectId, initial, onSaved }: { open: boolean; onClose: () => void; subjects: Subject[]; grade?: Grade; subjectId?: string; initial?: { date?: string; title?: string }; onSaved?: (gradeId: string) => void }) {
   const [sid, setSid] = useState<string>(grade?.subjectId ?? subjectId ?? subjects[0]?.id ?? '');
   const [value, setValue] = useState(grade?.value.toString() ?? '');
   const [weight, setWeight] = useState(grade?.weight.toString() ?? '1');
-  const [date, setDate] = useState(grade?.date ?? today());
-  const [title, setTitle] = useState(grade?.title ?? '');
+  const [date, setDate] = useState(grade?.date ?? initial?.date ?? today());
+  const [title, setTitle] = useState(grade?.title ?? initial?.title ?? '');
   const [semester, setSemester] = useState(grade?.semester?.toString() ?? '');
   const parsed = parseGrade(value);
 
@@ -63,7 +63,8 @@ export function GradeForm({ open, onClose, subjects, grade, subjectId }: { open:
     const data = { subjectId: sid, value: parsed, weight: Number(weight.replace(',', '.')) || 1, date, title: title.trim(), semester: semester ? Number(semester) : undefined };
     if (grade) await db.grades.update(grade.id, data);
     else {
-      await db.grades.add(data as Grade);
+      const id = (await db.grades.add(data as Grade)) as string;
+      onSaved?.(id);
       setValue('');
       setTitle('');
     }
