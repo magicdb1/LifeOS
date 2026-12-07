@@ -44,6 +44,7 @@ export default function Lehre() {
         </Empty>
       ) : (
         <>
+          <ExamsCard quickAdd />
           {semesters.length > 0 && (
             <div className="flex gap-2 overflow-x-auto pb-1">
               {(['alle', ...semesters] as const).map((s) => (
@@ -58,8 +59,6 @@ export default function Lehre() {
             <Stat label="Noten" value={stats.reduce((n, s) => n + s.grades.length, 0)} />
             <Stat label="Ungenügend" value={insufficient} className={insufficient ? 'text-rose-400' : ''} />
           </div>
-
-          <ExamsCard />
 
           {cats.map(({ category, subjects: rows, avg: catAvg }) => {
             if (!rows.length) return null;

@@ -4,6 +4,7 @@ import { subDays } from 'date-fns';
 import { db, type Exam, type Subject } from '../db/schema';
 import { Button, Card, Input, Label, Select, Sheet, Textarea } from './ui';
 import { GradeForm } from './LehreForms';
+import { ExamQuickAdd } from './ExamQuickAdd';
 import { countdown, daysUntil, urgency, useUngradedExams, useUpcomingExams } from '../lib/exams';
 import { addTodo } from '../lib/todos';
 import { fmt, iso, today } from '../lib/dates';
@@ -112,7 +113,7 @@ function ExamRow({ exam, subjects, onOpen }: { exam: Exam; subjects: Subject[]; 
  * Upcoming exams with countdown, plus past exams waiting for their grade.
  * `withinDays` limits the list (used on the Heute page); `subjectId` filters to one subject.
  */
-export function ExamsCard({ subjectId, withinDays, hideWhenEmpty = false }: { subjectId?: string; withinDays?: number; hideWhenEmpty?: boolean }) {
+export function ExamsCard({ subjectId, withinDays, hideWhenEmpty = false, quickAdd = false }: { subjectId?: string; withinDays?: number; hideWhenEmpty?: boolean; quickAdd?: boolean }) {
   const upcoming = useUpcomingExams(subjectId);
   const ungraded = useUngradedExams(subjectId);
   const subjects = useLiveQuery(() => db.subjects.toArray(), []);
@@ -128,12 +129,19 @@ export function ExamsCard({ subjectId, withinDays, hideWhenEmpty = false }: { su
     <Card
       title="Prüfungen"
       action={
-        <button className="text-sm text-accent" onClick={() => setEdit({})}>
-          + Prüfung
-        </button>
+        !quickAdd && (
+          <button className="text-sm text-accent" onClick={() => setEdit({})}>
+            + Prüfung
+          </button>
+        )
       }
     >
-      {shown.length === 0 && pending.length === 0 && <p className="text-sm text-muted">Keine Prüfungen eingetragen.</p>}
+      {quickAdd && (
+        <div className={shown.length || pending.length ? 'mb-4 border-b border-line pb-4' : ''}>
+          <ExamQuickAdd subjects={subjects} />
+        </div>
+      )}
+      {!quickAdd && shown.length === 0 && pending.length === 0 && <p className="text-sm text-muted">Keine Prüfungen eingetragen.</p>}
       {shown.length > 0 && (
         <ul className="-my-2 divide-y divide-line">
           {shown.map((e) => (
