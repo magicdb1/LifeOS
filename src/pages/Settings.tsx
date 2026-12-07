@@ -5,12 +5,14 @@ import { confirmDialog } from '../lib/dialog';
 import { exportBackup, importBackup, wipeAll } from '../lib/backup';
 import { useSettings, type Theme } from '../lib/hooks';
 import { SyncCard } from '../components/SyncCard';
+import { useSyncStatus } from '../lib/sync';
 import { RemindersCard } from '../components/RemindersCard';
 import type { Rounding } from '../lib/grades';
 import { fmt } from '../lib/dates';
 
 export default function Settings() {
   const s = useSettings();
+  const sync = useSyncStatus();
   const [msg, setMsg] = useState<string | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [usage, setUsage] = useState<string | null>(null);
@@ -54,21 +56,6 @@ export default function Settings() {
 
       <RemindersCard />
 
-      <Card title="Backup">
-        <p className="mb-3 text-sm text-muted">
-          Zusätzlich zur Synchronisation kannst du ein Backup als Datei speichern, z.B. in iCloud Drive über „In Dateien sichern“.
-          <br />
-          Letztes Backup: <b className="text-fg">{s.lastBackup ? fmt(s.lastBackup, 'd. MMM yyyy, HH:mm') : 'noch nie'}</b>
-        </p>
-        <div className="grid grid-cols-2 gap-3">
-          <Button onClick={doExport}>Backup erstellen</Button>
-          <label className="cursor-pointer rounded-xl border border-line bg-card2 px-4 py-2.5 text-center text-sm active:scale-95">
-            Wiederherstellen
-            <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { doImport(e.target.files?.[0]); e.target.value = ''; }} />
-          </label>
-        </div>
-      </Card>
-
       <Card title="Darstellung">
         <Segmented<Theme> value={s.theme} onChange={(v) => setSetting('theme', v)} options={[{ value: 'system', label: 'System' }, { value: 'dark', label: 'Dunkel' }, { value: 'light', label: 'Hell' }]} />
       </Card>
@@ -86,6 +73,27 @@ export default function Settings() {
         </p>
         {persisted === false && <p className="mt-1 text-xs text-muted">Tipp: Füge die App zum Home-Bildschirm hinzu, dann löscht iOS die Daten nicht automatisch.</p>}
       </Card>
+
+      <details open={!sync.email} className="group rounded-2xl bg-card p-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
+          <h2 className="text-[17px] font-semibold">Backup</h2>
+          <span className="text-sm text-muted">
+            {s.lastBackup ? fmt(s.lastBackup, 'd. MMM yyyy') : 'noch nie'} <span className="inline-block transition group-open:rotate-90">›</span>
+          </span>
+        </summary>
+        <p className="mb-3 mt-3 text-sm text-muted">
+          Zusätzlich zur Synchronisation kannst du ein Backup als Datei speichern, z.B. in iCloud Drive über „In Dateien sichern“. Es schützt auch vor versehentlichem Löschen, das sonst auf alle Geräte übertragen wird.
+          <br />
+          Letztes Backup: <b className="text-fg">{s.lastBackup ? fmt(s.lastBackup, 'd. MMM yyyy, HH:mm') : 'noch nie'}</b>
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button onClick={doExport}>Backup erstellen</Button>
+          <label className="cursor-pointer rounded-xl border border-line bg-card2 px-4 py-2.5 text-center text-sm active:scale-95">
+            Wiederherstellen
+            <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { doImport(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+        </div>
+      </details>
 
       <Card title="Gefahrenzone">
         <Button variant="danger" className="w-full" onClick={doWipe}>Alle Daten löschen</Button>
