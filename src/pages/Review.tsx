@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addMonths, addWeeks, isAfter, parseISO } from 'date-fns';
@@ -92,9 +92,12 @@ export default function Review() {
   const archive = useLiveQuery(() => db.reviews.filter((r) => r.period === period).toArray(), [period]);
 
   const [form, setForm] = useState({ wins: '', learnings: '', focus: '' });
+  const typing = useRef(false);
+  // also picks up edits synced from another device, but never while a field is being typed in
   useEffect(() => {
+    if (typing.current) return;
     setForm({ wins: saved?.wins ?? '', learnings: saved?.learnings ?? '', focus: saved?.focus ?? '' });
-  }, [saved?.id, key, period]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [saved?.id, saved?.updatedAt, key, period]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function persist(next = form) {
     const empty = !next.wins.trim() && !next.learnings.trim() && !next.focus.trim();
@@ -192,7 +195,7 @@ export default function Review() {
             ['focus', period === 'week' ? 'Fokus nächste Woche 🎯' : 'Fokus nächster Monat 🎯'],
           ] as const).map(([field, text]) => (
             <Label key={field} text={text}>
-              <Textarea rows={2} value={form[field]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))} onBlur={() => persist()} />
+              <Textarea rows={2} value={form[field]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))} onFocus={() => (typing.current = true)} onBlur={() => { typing.current = false; persist(); }} />
             </Label>
           ))}
           <p className="text-xs text-muted">Wird automatisch gespeichert.</p>
@@ -207,12 +210,12 @@ export default function Review() {
                 <button
                   className="w-full py-2 text-left"
                   onClick={() => {
-                    const d = r.period === 'week' ? isoWeekToDate(r.key) : parseISO(`${r.key}-01`);
+                    const d = keyToDate(r.period, r.key);
                     setRef(d);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                 >
-                  <div className={`text-sm ${r.key === key ? 'text-accent' : ''}`}>{periodLabel(r.period, r.period === 'week' ? isoWeekToDate(r.key) : parseISO(`${r.key}-01`))}</div>
+                  <div className={`text-sm ${r.key === key ? 'text-accent' : ''}`}>{periodLabel(r.period, keyToDate(r.period, r.key))}</div>
                   <div className="truncate text-xs text-muted">{r.wins || r.learnings || r.focus}</div>
                 </button>
               </li>
@@ -222,12 +225,4 @@ export default function Review() {
       )}
     </Page>
   );
-}
-
-function isoWeekToDate(key: string) {
-  const [y, w] = key.split('-W').map(Number);
-  const jan4 = new Date(y, 0, 4);
-  const monday = new Date(jan4);
-  monday.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (w - 1) * 7);
-  return monday;
 }

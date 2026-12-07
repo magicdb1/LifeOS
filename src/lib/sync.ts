@@ -87,24 +87,49 @@ async function push(userId: string) {
   return records.length;
 }
 
+const PAGE = 1000; // Supabase returns at most 1000 rows per request
+
+/**
+ * Reads all rows from `since` on, page by page. Pages continue from the last server_ts seen
+ * (not from a row offset), so a row edited on another device while paging cannot shift the
+ * remaining rows and make one of them be skipped.
+ */
+export async function fetchAllSince(
+  since: string,
+  fetchPage: (cursor: string, skip: number, size: number) => Promise<RemoteRecord[]>,
+): Promise<RemoteRecord[]> {
+  const rows: RemoteRecord[] = [];
+  let cursor = since;
+  let skip = 0; // rows with server_ts === cursor that were already read
+  for (;;) {
+    const page = await fetchPage(cursor, skip, PAGE);
+    rows.push(...page);
+    if (page.length < PAGE) return rows;
+    const last = page[page.length - 1].server_ts!;
+    if (last === cursor) skip += page.length;
+    else {
+      cursor = last;
+      skip = page.filter((r) => r.server_ts === last).length;
+    }
+  }
+}
+
 async function pull() {
   const lastPull = await getSetting<string | null>('sync.lastPull', null);
   // small overlap: rows committed slightly out of order are not missed (applying twice is harmless)
   const since = lastPull ? new Date(Date.parse(lastPull) - 10_000).toISOString() : '1970-01-01T00:00:00Z';
-  const rows: RemoteRecord[] = [];
-  for (let from = 0; ; from += 1000) {
+  const rows = await fetchAllSince(since, async (cursor, skip, size) => {
     const { data, error } = await supabase!
       .from('records')
       .select('tbl,id,data,deleted,updated_at,server_ts')
-      .gt('server_ts', since)
+      .gte('server_ts', cursor)
       .order('server_ts')
       .order('tbl')
       .order('id')
-      .range(from, from + 999);
+      .range(skip, skip + size - 1);
     if (error) throw new Error(error.message);
-    rows.push(...(data as RemoteRecord[]));
-    if (!data || data.length < 1000) break;
-  }
+    return (data ?? []) as RemoteRecord[];
+  });
   if (!rows.length) return 0;
   await applyRemote(rows);
   await setSetting('sync.lastPull', rows.reduce((m, r) => (r.server_ts! > m ? r.server_ts! : m), lastPull ?? ''));
@@ -135,23 +160,34 @@ export async function applyRemote(rows: RemoteRecord[]) {
 }
 
 // ---------- orchestration ----------
-let running = false;
+let running: Promise<void> | null = null;
 let again = false;
 let debounce: ReturnType<typeof setTimeout> | undefined;
 let session: Session | null = null;
 
-export async function syncNow() {
-  if (!supabase || !session) return;
+/** Starts a sync, or (if one is running) asks it for another round. Resolves when the running sync is done. */
+export function syncNow(): Promise<void> {
+  if (!supabase || !session) return Promise.resolve();
   if (running) {
     again = true;
-    return;
+    return running;
   }
-  if (!navigator.onLine) return setStatus({ state: 'offline' });
-  running = true;
+  if (!navigator.onLine) {
+    setStatus({ state: 'offline' });
+    return Promise.resolve();
+  }
+  running = runSync().finally(() => {
+    running = null;
+  });
+  return running;
+}
+
+async function runSync() {
   setStatus({ state: 'läuft', error: null });
   try {
     do {
       again = false;
+      if (!session) return; // signed out meanwhile
       await push(session.user.id);
       await pull();
     } while (again);
@@ -160,9 +196,12 @@ export async function syncNow() {
     setStatus({ state: 'bereit', lastSync: now });
   } catch (e) {
     setStatus({ state: navigator.onLine ? 'fehler' : 'offline', error: (e as Error).message });
-  } finally {
-    running = false;
   }
+}
+
+/** Waits until no sync is running any more. */
+async function syncIdle() {
+  while (running) await running;
 }
 
 /** Remove all synced data from this device (not from the server). */
@@ -234,12 +273,17 @@ export async function signUp(email: string, password: string) {
  * keepData: data stays on this device for the same account (a different account signing in later
  * starts empty). Otherwise everything is uploaded first, then removed from this device.
  */
-export async function signOut(keepData: boolean) {
+export async function signOut(keepData: boolean, beforeSignOut?: () => Promise<void>) {
   await syncNow();
+  await syncIdle(); // a sync started earlier must not write into the device after it was cleared
   if (!keepData && (await pendingChanges()) > 0) {
     throw new Error('Es sind noch Änderungen nicht hochgeladen. Verbinde dich mit dem Internet und versuche es nochmal.');
   }
+  // still signed in here (e.g. to remove this device's reminders, whose row belongs to this account)
+  await beforeSignOut?.();
   await supabase!.auth.signOut();
+  session = null; // no new sync can start from here on
+  await syncIdle();
   if (!keepData) {
     await clearLocalData();
     await setSetting('sync.user', null);

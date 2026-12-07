@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { db, categoryId, type Category, type Grade, type LearnItem, type Subject, type SubjectCategory } from '../db/schema';
+import { db, newCategoryId, type Category, type Grade, type LearnItem, type Subject, type SubjectCategory } from '../db/schema';
 import { Button, Input, Label, Select, Sheet } from './ui';
 import { categoryNames, ensureCategories, useCategories } from './Categories';
 import { today } from '../lib/dates';
 import { parseGrade } from '../lib/grades';
+import { deleteWithUndo } from '../lib/undo';
 
 export function SubjectForm({ open, onClose, subject }: { open: boolean; onClose: () => void; subject?: Subject }) {
   const cats = categoryNames(useCategories());
@@ -16,7 +17,7 @@ export function SubjectForm({ open, onClose, subject }: { open: boolean; onClose
     if (!name.trim()) return;
     const data = { name: name.trim(), category, semester: semester ? Number(semester) : undefined, weight: Number(weight.replace(',', '.')) || 1 };
     await ensureCategories();
-    if (!(await db.categories.where('name').equals(category).count())) await db.categories.put({ id: categoryId(category), name: category, weight: 0, order: 99 } as Category);
+    if (!(await db.categories.where('name').equals(category).count())) await db.categories.put({ id: await newCategoryId(category), name: category, weight: 0, order: 99 } as Category);
     if (subject) await db.subjects.update(subject.id, data);
     else await db.subjects.add(data as Subject);
     onClose();
@@ -148,7 +149,7 @@ export function LearnList({ items, subjects, subjectId }: { items: LearnItem[]; 
               <div className={`truncate ${it.status === 'gelernt' ? 'text-muted line-through' : ''}`}>{it.title}</div>
               {subjectId === undefined && it.subjectId && <div className="text-xs text-muted">{subjects.find((s) => s.id === it.subjectId)?.name}</div>}
             </div>
-            <button onClick={() => db.learnItems.delete(it.id)} className="px-2 text-muted" aria-label="Löschen">
+            <button onClick={() => deleteWithUndo(`🗑 „${it.title}“ gelöscht`, [{ table: db.learnItems, row: it }])} className="px-2 text-muted" aria-label="Löschen">
               ×
             </button>
           </li>

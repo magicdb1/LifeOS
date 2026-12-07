@@ -10,9 +10,11 @@ async function askSignOut() {
     { label: 'Abmelden, Daten auf dem Gerät behalten', value: 'keep' as const, variant: 'secondary' },
   ]);
   if (!choice) return;
-  const sub = await currentSubscription();
-  if (sub) await disablePush(sub).catch(() => {}); // while still signed in (row belongs to this account)
-  await signOut(choice === 'keep');
+  // reminders are switched off only once sign-out can really go ahead
+  await signOut(choice === 'keep', async () => {
+    const sub = await currentSubscription();
+    if (sub) await disablePush(sub).catch(() => {});
+  });
 }
 import { fmt } from '../lib/dates';
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, categoryId, type Category } from '../db/schema';
+import { db, categoryId, newCategoryId, type Category } from '../db/schema';
 import { DEFAULT_CATEGORIES } from '../lib/lehre';
 import { Button, Input, Sheet } from './ui';
 
@@ -39,6 +39,8 @@ export function CategoriesSheet({ open, onClose, categories }: { open: boolean; 
 
   async function save() {
     const clean = rows.filter((r) => r.name.trim());
+    // ids of Bereiche that will carry another name after this save: a new Bereich must not take them
+    const reserved = new Set(clean.filter((r) => r.id && r.id !== categoryId(r.name)).map((r) => r.id!));
     await db.transaction('rw', db.categories, db.subjects, async () => {
       const keep = new Set<string>();
       for (const [order, r] of clean.entries()) {
@@ -50,7 +52,7 @@ export function CategoriesSheet({ open, onClose, categories }: { open: boolean; 
           await db.categories.update(r.id, { name, weight, order });
           keep.add(r.id);
         } else {
-          const id = categoryId(name);
+          const id = await newCategoryId(name, reserved);
           await db.categories.put({ id, name, weight, order } as Category);
           keep.add(id);
         }

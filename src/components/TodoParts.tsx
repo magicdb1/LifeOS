@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent } from 'react';
-import { toast } from '../lib/toast';
+import { deleteWithUndo } from '../lib/undo';
 import { db, type Todo, type TodoScope } from '../db/schema';
 import { Button, Input, Label, Sheet, Textarea, haptic } from './ui';
 import { addTodo, currentKey, keyLabel, moveTodos, shiftKey, toggleTodo } from '../lib/todos';
@@ -22,17 +22,8 @@ export function TodoAdd({ scope, period, placeholder }: { scope: TodoScope; peri
 }
 
 /** Delete with a 5-second "Rückgängig" in the toast. */
-export async function deleteTodoWithUndo(todo: Todo) {
-  await db.todos.delete(todo.id);
-  toast(`🗑 „${todo.title}“ gelöscht`, {
-    ms: 5000,
-    action: {
-      label: 'Rückgängig',
-      run: async () => {
-        await db.todos.put(todo); // gets a newer timestamp, so it wins over the delete on other devices
-      },
-    },
-  });
+export function deleteTodoWithUndo(todo: Todo) {
+  return deleteWithUndo(`🗑 „${todo.title}“ gelöscht`, [{ table: db.todos, row: todo }]);
 }
 
 const SWIPE = 80; // px needed to trigger

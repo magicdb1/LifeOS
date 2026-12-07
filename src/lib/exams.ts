@@ -1,7 +1,7 @@
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
-import { today } from './dates';
+import { useToday } from './hooks';
 
 export const daysUntil = (date: string, now = new Date()) => differenceInCalendarDays(parseISO(date), now);
 
@@ -28,16 +28,18 @@ export function urgency(date: string, now = new Date()) {
 
 /** Exams from today on, soonest first. */
 export function useUpcomingExams(subjectId?: string) {
+  const day = useToday();
   return useLiveQuery(async () => {
-    const all = await db.exams.where('date').aboveOrEqual(today()).sortBy('date');
+    const all = await db.exams.where('date').aboveOrEqual(day).sortBy('date');
     return subjectId ? all.filter((e) => e.subjectId === subjectId) : all;
-  }, [subjectId]);
+  }, [subjectId, day]);
 }
 
 /** Past exams that still have no grade, latest first. */
 export function useUngradedExams(subjectId?: string) {
+  const day = useToday();
   return useLiveQuery(async () => {
-    const all = await db.exams.where('date').below(today()).filter((e) => !e.gradeId).reverse().sortBy('date');
+    const all = await db.exams.where('date').below(day).filter((e) => !e.gradeId).reverse().sortBy('date');
     return subjectId ? all.filter((e) => e.subjectId === subjectId) : all;
-  }, [subjectId]);
+  }, [subjectId, day]);
 }

@@ -8,6 +8,7 @@ import { ExamQuickAdd } from './ExamQuickAdd';
 import { countdown, daysUntil, urgency, useUngradedExams, useUpcomingExams } from '../lib/exams';
 import { addTodo } from '../lib/todos';
 import { fmt, iso, today } from '../lib/dates';
+import { deleteWithUndo } from '../lib/undo';
 
 const subjectLabel = (subjects: Subject[], id?: string) => subjects.find((s) => s.id === id)?.name;
 
@@ -78,8 +79,13 @@ export function ExamForm({ exam, subjectId, onClose }: { exam?: Exam; subjectId?
           variant="danger"
           className="w-full"
           onClick={async () => {
-            await db.exams.delete(exam.id);
             onClose();
+            // its open "Lernen: …" todo goes too
+            const studyTodos = await db.todos.filter((t) => !t.done && t.scope === 'day' && t.title === `Lernen: ${exam.title}`).toArray();
+            await deleteWithUndo(`🗑 „${exam.title}“ gelöscht${studyTodos.length ? ' (mit Lern-Todo)' : ''}`, [
+              { table: db.exams, row: exam },
+              ...studyTodos.map((t) => ({ table: db.todos, row: t })),
+            ]);
           }}
         >
           Prüfung löschen

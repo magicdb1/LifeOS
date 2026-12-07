@@ -7,8 +7,8 @@ import { TodoAdd, TodoItem } from '../components/TodoParts';
 import { ExamsCard } from '../components/Exams';
 import { currentKey, useOverdue, useTodos } from '../lib/todos';
 import { toggleCheck, useActiveHabits, useChecks } from '../lib/habits';
-import { fmt, streaks, today } from '../lib/dates';
-import { useSettings } from '../lib/hooks';
+import { fmt, streaks } from '../lib/dates';
+import { useSettings, useToday } from '../lib/hooks';
 import { useSyncStatus } from '../lib/sync';
 import { useState } from 'react';
 
@@ -18,13 +18,13 @@ function greeting() {
 }
 
 export default function Today() {
-  const t = today();
+  const t = useToday(); // updates after midnight
   const habits = useActiveHabits();
   const checks = useChecks(400);
   const todos = useTodos('day', t);
   const overdue = useOverdue('day', t);
-  const weekOpen = useLiveQuery(() => db.todos.where('[scope+period]').equals(['week', currentKey('week')]).filter((x) => !x.done).count(), []);
-  const monthOpen = useLiveQuery(() => db.todos.where('[scope+period]').equals(['month', currentKey('month')]).filter((x) => !x.done).count(), []);
+  const weekOpen = useLiveQuery(() => db.todos.where('[scope+period]').equals(['week', currentKey('week')]).filter((x) => !x.done).count(), [t]);
+  const monthOpen = useLiveQuery(() => db.todos.where('[scope+period]').equals(['month', currentKey('month')]).filter((x) => !x.done).count(), [t]);
   const hasData = useLiveQuery(async () => (await db.habits.count()) + (await db.todos.count()) + (await db.grades.count()) > 0, []);
   const { lastBackup } = useSettings();
   const sync = useSyncStatus();

@@ -1,4 +1,4 @@
-import { db, categoryId, type Category, type Grade, type Subject } from '../../db/schema';
+import { db, newCategoryId, type Category, type Grade, type Subject } from '../../db/schema';
 import { parseDate } from './types';
 
 /** Grade overview copied from the schulNetz portal ("Notenübersicht von …"). */
@@ -101,12 +101,12 @@ export async function commitSchulnetz(ov: SnOverview, catOf: Record<string, stri
     for (const c of ov.categories) {
       const found = existingCats.find((e) => e.name.toLowerCase() === c.name.toLowerCase());
       if (found) await db.categories.update(found.id, { weight: c.weight });
-      else await db.categories.add({ id: categoryId(c.name), name: c.name, weight: c.weight, order: order++ } as Category);
+      else await db.categories.add({ id: await newCategoryId(c.name), name: c.name, weight: c.weight, order: order++ } as Category);
     }
     // Bereiche chosen for modules that the overview didn't list
     const allCats = await db.categories.toArray();
     for (const name of new Set(Object.values(catOf))) {
-      if (!allCats.some((c) => c.name === name)) await db.categories.add({ id: categoryId(name), name, weight: 0, order: order++ } as Category);
+      if (!allCats.some((c) => c.name === name)) await db.categories.add({ id: await newCategoryId(name), name, weight: 0, order: order++ } as Category);
     }
 
     // 2. Subjects + grades, skipping grades that already exist

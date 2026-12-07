@@ -1,4 +1,5 @@
 import { db, type Subject, type SubjectCategory } from '../../db/schema';
+import { iso } from '../dates';
 
 export interface ImportRow { subject: string; date: string; value: number; weight: number; title: string; semester?: number }
 export type Field = 'subject' | 'date' | 'value' | 'weight' | 'title' | 'semester' | 'ignore';
@@ -8,7 +9,8 @@ export const FIELD_LABELS: Record<Field, string> = {
 
 /** Accepts 12.03.2026, 12.3.26, 2026-03-12, 12/03/2026, Excel serial numbers. */
 export function parseDate(raw: unknown): string | null {
-  if (raw instanceof Date && !isNaN(raw.getTime())) return raw.toISOString().slice(0, 10);
+  // Excel dates arrive at local midnight: read the local date, not UTC (which would be the day before in Switzerland)
+  if (raw instanceof Date && !isNaN(raw.getTime())) return iso(raw);
   if (typeof raw === 'number' && raw > 20000 && raw < 80000) {
     const d = new Date(Date.UTC(1899, 11, 30) + raw * 86400000);
     return d.toISOString().slice(0, 10);

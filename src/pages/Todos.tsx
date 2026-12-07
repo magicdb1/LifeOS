@@ -4,6 +4,7 @@ import type { TodoScope } from '../db/schema';
 import { Card, Empty, Page, ProgressBar, Segmented } from '../components/ui';
 import { TodoAdd, TodoItem } from '../components/TodoParts';
 import { IdeaList } from '../components/Ideas';
+import { useToday } from '../lib/hooks';
 import { currentKey, keyLabel, moveTodos, shiftKey, useOverdue, useTodos } from '../lib/todos';
 
 type Tab = TodoScope | 'ideen';
@@ -11,7 +12,8 @@ const PLACEHOLDER: Record<TodoScope, string> = { day: 'Was steht heute an?', wee
 
 export default function Todos() {
   const [params, setParams] = useSearchParams();
-  const tab = (params.get('tab') as Tab) ?? 'day';
+  const raw = params.get('tab');
+  const tab: Tab = raw === 'week' || raw === 'month' || raw === 'ideen' ? raw : 'day';
   const setTab = (t: Tab) => setParams({ tab: t }, { replace: true });
 
   return (
@@ -32,6 +34,7 @@ export default function Todos() {
 }
 
 function ScopeView({ scope }: { scope: TodoScope }) {
+  useToday(); // re-render after midnight, so "now" moves on
   const now = currentKey(scope);
   const [period, setPeriod] = useState(now);
   const todos = useTodos(scope, period);

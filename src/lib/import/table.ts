@@ -35,7 +35,9 @@ export function mapRows(table: RawTable, mapping: Field[], defaultSubject = ''):
     const value = typeof rawVal === 'number' ? rawVal : parseGrade(String(rawVal ?? ''));
     const date = parseDate(get('date'));
     const weightRaw = get('weight');
-    const weight = weightRaw === undefined || weightRaw === '' ? 1 : parseFloat(String(weightRaw).replace(',', '.').replace('%', ''));
+    const weightText = String(weightRaw ?? '').trim();
+    // "50%" means half a grade, like in the text import
+    const weight = weightText === '' ? 1 : parseFloat(weightText.replace(',', '.').replace('%', '')) / (weightText.endsWith('%') ? 100 : 1);
     const semRaw = get('semester');
     const semester = semRaw === undefined || semRaw === '' ? undefined : parseInt(String(semRaw), 10) || undefined;
     if (!subject) return errors.push({ line: i + 2, reason: 'Fach fehlt' });

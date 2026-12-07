@@ -202,3 +202,15 @@ export function setSetting(key: string, value: unknown) {
 
 /** Deterministic id, so the same Bereich created on two devices merges instead of duplicating. */
 export const categoryId = (name: string) => `cat:${name.trim().toLowerCase()}`;
+
+/**
+ * Id for a new Bereich. Normally categoryId(name), but a renamed Bereich keeps its old id, so that id
+ * may belong to a Bereich with another name now (or one about to be renamed: `reserved`).
+ * Then a unique id is used instead, so the other Bereich is not overwritten.
+ */
+export async function newCategoryId(name: string, reserved: ReadonlySet<string> = new Set()) {
+  const id = categoryId(name);
+  const existing = await db.categories.get(id);
+  const taken = reserved.has(id) || (existing && existing.name.trim().toLowerCase() !== name.trim().toLowerCase());
+  return taken ? `${id}#${uuid()}` : id;
+}

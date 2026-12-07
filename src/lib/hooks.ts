@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { today } from './dates';
 import { db } from '../db/schema';
 import type { Rounding } from './grades';
 
@@ -11,6 +13,21 @@ export function useSettings(): Settings {
   const s = { ...DEFAULTS };
   for (const r of rows ?? []) (s as Record<string, unknown>)[r.key] = r.value;
   return s;
+}
+
+/** Today's date (YYYY-MM-DD) that updates after midnight, also when the app comes back from the background. */
+export function useToday() {
+  const [day, setDay] = useState(today);
+  useEffect(() => {
+    const check = () => setDay(today());
+    const timer = setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
+  return day;
 }
 
 export function applyTheme(theme: Theme) {

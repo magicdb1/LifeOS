@@ -17,15 +17,21 @@ export function RemindersCard() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
+  // checked again when the account changes (sign-out switches reminders off for this device)
   useEffect(() => {
+    let alive = true;
     currentSubscription().then(async (s) => {
+      if (!alive) return;
       setSub(s);
-      if (s && supabase) {
+      if (s && supabase && sync.email) {
         const t = await loadTimes(s).catch(() => null);
-        if (t) setTimes({ ...DEFAULT_TIMES, ...t });
+        if (alive && t) setTimes({ ...DEFAULT_TIMES, ...t });
       }
     });
-  }, []);
+    return () => {
+      alive = false;
+    };
+  }, [sync.email]);
 
   if (!supabase) return null;
 

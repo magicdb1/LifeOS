@@ -43,8 +43,11 @@ export async function importBackup(file: File) {
   // fresh timestamps so restored rows win against other devices
   for (const t of SYNCED_TABLES) data[t] = (data[t] ?? []).map((r) => ({ ...r, updatedAt: undefined }));
   data.settings = (data.settings ?? []).filter((s) => !String(s.key).startsWith('sync.'));
-  await deleteSyncedRows();
-  await writeTables(data);
+  // one transaction: if writing the backup fails, nothing is deleted (and no deletions get synced)
+  await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
+    await deleteSyncedRows();
+    await writeTables(data);
+  });
 }
 
 export async function wipeAll() {

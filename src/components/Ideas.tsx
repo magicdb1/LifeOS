@@ -4,6 +4,7 @@ import { db, type Project, type ProjectStatus } from '../db/schema';
 import { Button, Empty, Input, Label, Segmented, Sheet, Textarea, COLORS } from './ui';
 import { addTodo, currentKey } from '../lib/todos';
 import { fmt } from '../lib/dates';
+import { deleteWithUndo } from '../lib/undo';
 
 /** Ideas are stored in the `projects` table (type 'idee'); older 'projekt' rows are shown too. */
 const STATUS_LABEL: Record<ProjectStatus, string> = { aktiv: 'Offen', pausiert: 'Später', fertig: 'Umgesetzt' };
@@ -101,8 +102,8 @@ function IdeaSheet({ idea, onClose }: { idea: Project; onClose: () => void }) {
         <Button
           variant="danger"
           onClick={async () => {
-            await db.projects.delete(idea.id);
             onClose();
+            await deleteWithUndo(`🗑 „${idea.name}“ gelöscht`, [{ table: db.projects, row: idea }]);
           }}
         >
           Löschen

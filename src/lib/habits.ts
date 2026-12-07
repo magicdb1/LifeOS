@@ -5,13 +5,15 @@ import { iso, streaks, today } from './dates';
 import { MILESTONES, milestoneText, toast } from './toast';
 
 export async function toggleCheck(habitId: string, date: string) {
-  const existing = await db.habitChecks.get([habitId, date]);
-  if (existing) await db.habitChecks.delete([habitId, date]);
-  else {
-    await db.habitChecks.put({ habitId, date });
-    if (date === today()) celebrate(habitId).catch(() => {});
-  }
-  return !existing;
+  // read + write in one transaction: a fast double tap is applied as two toggles, one after the other
+  const checked = await db.transaction('rw', db.habitChecks, async () => {
+    const existing = await db.habitChecks.get([habitId, date]);
+    if (existing) await db.habitChecks.delete([habitId, date]);
+    else await db.habitChecks.put({ habitId, date });
+    return !existing;
+  });
+  if (checked && date === today()) celebrate(habitId).catch(() => {});
+  return checked;
 }
 
 /** 🎉 when today's check completes a 7/14/30/… day streak. */
