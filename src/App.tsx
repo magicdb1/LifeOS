@@ -1,22 +1,26 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { SCROLL_ID } from './lib/scroll';
 import { TabBar } from './components/TabBar';
 import { Toaster } from './components/Toaster';
 import { DialogHost } from './components/DialogHost';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { applyTheme, useSettings } from './lib/hooks';
 import Today from './pages/Today';
-import Habits from './pages/Habits';
-import HabitDetail from './pages/HabitDetail';
-import Todos from './pages/Todos';
-import Lehre from './pages/Lehre';
-import SubjectDetail from './pages/SubjectDetail';
-import Import from './pages/Import';
-import Review from './pages/Review';
-import Settings from './pages/Settings';
-import Profile from './pages/Profile';
-import Shop from './pages/Shop';
-import Recap from './pages/Recap';
+
+// Pages load on first use (Today is the start page): a smaller first download, and the
+// chart library only loads with a subject. The service worker still caches them all for offline.
+const Habits = lazy(() => import('./pages/Habits'));
+const HabitDetail = lazy(() => import('./pages/HabitDetail'));
+const Todos = lazy(() => import('./pages/Todos'));
+const Lehre = lazy(() => import('./pages/Lehre'));
+const SubjectDetail = lazy(() => import('./pages/SubjectDetail'));
+const Import = lazy(() => import('./pages/Import'));
+const Review = lazy(() => import('./pages/Review'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Profile = lazy(() => import('./pages/Profile'));
+const Shop = lazy(() => import('./pages/Shop'));
+const Recap = lazy(() => import('./pages/Recap'));
 
 // The page scrolls inside <main>, not the window: start each page at the top
 function ScrollReset() {
@@ -52,6 +56,8 @@ export default function App() {
     <HashRouter>
       <ScrollReset />
       <main id={SCROLL_ID} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+      <ErrorBoundary>
+      <Suspense fallback={null}>
       <Routes>
         <Route path="/" element={<Today />} />
         <Route path="/habits" element={<Habits />} />
@@ -68,6 +74,8 @@ export default function App() {
         <Route path="/recap" element={<Recap />} />
         <Route path="/erfolge" element={<Navigate to="/profil" replace />} />
       </Routes>
+      </Suspense>
+      </ErrorBoundary>
       </main>
       <TabBar />
       <Toaster />

@@ -159,11 +159,55 @@ export async function applyRemote(rows: RemoteRecord[]) {
   });
 }
 
+/**
+ * True when this device already has the change a realtime event announces (usually our own
+ * upload coming back), so no extra download is needed for it.
+ */
+export async function alreadyHave(r: Pick<RemoteRecord, 'tbl' | 'id' | 'deleted' | 'updated_at'>) {
+  if (!SYNCED_TABLES.includes(r.tbl)) return true;
+  const local = await db.table(r.tbl).get(keyFromId(r.tbl, r.id));
+  if (r.deleted) {
+    if (!local) return true;
+    return (local.updatedAt ?? 0) > r.updated_at; // edited again here after the delete
+  }
+  return !!local && (local.updatedAt ?? 0) >= r.updated_at;
+}
+
 // ---------- orchestration ----------
 let running: Promise<void> | null = null;
 let again = false;
 let debounce: ReturnType<typeof setTimeout> | undefined;
 let session: Session | null = null;
+
+// ---------- realtime: another device changed something → download it right away ----------
+type Channel = ReturnType<NonNullable<typeof supabase>['channel']>;
+let channel: Channel | null = null;
+let live = false; // realtime connected: the minute timer only runs as a rare fallback
+let lastRun = 0;
+let liveDebounce: ReturnType<typeof setTimeout> | undefined;
+
+function startRealtime(userId: string) {
+  stopRealtime();
+  channel = supabase!
+    .channel(`records:${userId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'records', filter: `user_id=eq.${userId}` }, async (payload) => {
+      const rec = payload.new as Partial<RemoteRecord> | undefined;
+      if (rec?.tbl && rec.id && typeof rec.updated_at === 'number' && (await alreadyHave(rec as RemoteRecord).catch(() => false))) return;
+      clearTimeout(liveDebounce);
+      liveDebounce = setTimeout(syncNow, 300); // a batch of rows from one upload → one download
+    })
+    .subscribe((state) => {
+      const wasLive = live;
+      live = state === 'SUBSCRIBED';
+      if (live && !wasLive) syncNow(); // catch up on what happened while disconnected
+    });
+}
+
+function stopRealtime() {
+  live = false;
+  if (channel) void supabase!.removeChannel(channel);
+  channel = null;
+}
 
 /** Starts a sync, or (if one is running) asks it for another round. Resolves when the running sync is done. */
 export function syncNow(): Promise<void> {
@@ -184,6 +228,7 @@ export function syncNow(): Promise<void> {
 
 async function runSync() {
   setStatus({ state: 'läuft', error: null });
+  lastRun = Date.now();
   try {
     do {
       again = false;
@@ -236,6 +281,8 @@ export async function initSync() {
     const prevUser = session?.user.id;
     session = s;
     setStatus({ email: s?.user.email ?? null, state: s ? 'bereit' : 'aus', error: null });
+    if (!s) stopRealtime();
+    else if (s.user.id !== prevUser || !channel) startRealtime(s.user.id);
     if (event === 'SIGNED_IN' && s && s.user.id !== prevUser) {
       const known = await getSetting<string | null>('sync.user', null);
       if (known !== s.user.id) {
@@ -256,8 +303,14 @@ export async function initSync() {
   });
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && syncNow());
   window.addEventListener('online', () => syncNow());
-  setInterval(() => document.visibilityState === 'visible' && syncNow(), 60_000);
-  if (session) syncNow();
+  // fallback: every minute without a realtime connection, every 10 minutes with one
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && (!live || Date.now() - lastRun > 10 * 60_000)) syncNow();
+  }, 60_000);
+  if (session) {
+    if (!channel) startRealtime(session.user.id);
+    syncNow();
+  }
 }
 
 export async function signIn(email: string, password: string) {

@@ -35,7 +35,21 @@ export default defineConfig({
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg}'], globIgnores: ['push-handler.js'], maximumFileSizeToCacheInBytes: 5_000_000, importScripts: ['push-handler.js?v=2'] },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,png,svg}'],
+        // the Excel reader (~490 KB) is only needed for importing grades: not downloaded up front,
+        // cached the first time it is used instead
+        globIgnores: ['push-handler.js', '**/xlsx-*.js'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /\/assets\/xlsx-[^/]+\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'lifeos-xlsx', expiration: { maxEntries: 2 } },
+          },
+        ],
+        maximumFileSizeToCacheInBytes: 5_000_000,
+        importScripts: ['push-handler.js?v=2'],
+      },
     }),
   ],
   test: { environment: 'node' },

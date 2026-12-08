@@ -44,3 +44,15 @@ drop trigger if exists records_lww on public.records;
 create trigger records_lww
   before insert or update on public.records
   for each row execute function public.records_lww();
+
+-- Realtime: devices are told right away when another device uploads a change (RLS still applies,
+-- every account only hears about its own rows). Safe to run again.
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'records'
+  ) then
+    alter publication supabase_realtime add table public.records;
+  end if;
+end $$;

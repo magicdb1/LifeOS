@@ -48,3 +48,9 @@ Einrichtung (einmalig):
 5. Pushen. Netlify baut neu. Danach in der App unter **⚙︎ Einstellungen → Synchronisation** ein Konto erstellen bzw. anmelden, auf jedem Gerät mit demselben Konto.
 
 Den **secret/service_role** Key niemals in die App oder ins Repository packen.
+
+**Echtzeit-Sync:** Änderungen von einem anderen Gerät erscheinen sofort. Für ein bestehendes Supabase-Projekt einmalig `supabase/realtime.sql` im SQL Editor ausführen (bei neuen Projekten ist es schon in `schema.sql`). Ohne diesen Schritt gleicht die App wie bisher jede Minute ab.
+
+## Widget (iPhone)
+
+Web-Apps können auf iOS keine eigenen Widgets haben, deshalb läuft das Widget über die kostenlose App **Scriptable**: Einstellungen → **Home-Bildschirm-Widget** → Einrichten → Script kopieren und den Schritten folgen. Es zeigt die Habits von heute, die heutigen Todos und die nächste Prüfung und braucht ein Sync-Konto.

@@ -7,6 +7,7 @@ import { useSettings, type Theme } from '../lib/hooks';
 import { SyncCard } from '../components/SyncCard';
 import { useSyncStatus } from '../lib/sync';
 import { RemindersCard } from '../components/RemindersCard';
+import { WidgetCard } from '../components/WidgetCard';
 import type { Rounding } from '../lib/grades';
 import { fmt } from '../lib/dates';
 
@@ -55,6 +56,8 @@ export default function Settings() {
       <SyncCard />
 
       <RemindersCard />
+
+      <WidgetCard />
 
       <Card title="Darstellung">
         <Segmented<Theme> value={s.theme} onChange={(v) => setSetting('theme', v)} options={[{ value: 'system', label: 'System' }, { value: 'dark', label: 'Dunkel' }, { value: 'light', label: 'Hell' }]} />
