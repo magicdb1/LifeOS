@@ -5,6 +5,7 @@ import { TabBar } from './components/TabBar';
 import { Toaster } from './components/Toaster';
 import { DialogHost } from './components/DialogHost';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { PageSkeleton } from './components/ui';
 import { applyTheme, useSettings } from './lib/hooks';
 import Today from './pages/Today';
 
@@ -57,7 +58,7 @@ export default function App() {
       <ScrollReset />
       <main id={SCROLL_ID} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
       <ErrorBoundary>
-      <Suspense fallback={null}>
+      <Suspense fallback={<PageSkeleton />}>
       <Routes>
         <Route path="/" element={<Today />} />
         <Route path="/habits" element={<Habits />} />

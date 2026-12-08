@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { PauseSheet } from '../components/PauseSheet';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
-import { AddButton, Card, Empty, IconButton, Page, Button } from '../components/ui';
+import { AddButton, Card, Empty, IconButton, Page, Button, PageSkeleton } from '../components/ui';
 import { HeatmapGrid } from '../components/HeatmapGrid';
 import { HabitForm } from '../components/HabitForm';
 import { dayMark, rate, totalLevel, useActiveHabits, useChecks } from '../lib/habits';
@@ -29,7 +29,7 @@ export default function Habits() {
     await db.transaction('rw', db.habits, () => Promise.all(ids.map((id, order) => db.habits.update(id, { order }))));
   }
 
-  if (!habits || !checks) return null;
+  if (!habits || !checks) return <PageSkeleton cards={3} />;
 
   return (
     <Page
@@ -67,7 +67,7 @@ export default function Habits() {
                     <span className="truncate font-semibold">{h.name}</span>
                   </Link>
                   <span className="text-sm text-muted tabular-nums">🔥 {s.current}{s.freezes > 0 && ` ❄️${s.freezes}`} · {Math.round(rate(set, 30, h) * 100)}% im Monat</span>
-                  {habits.length > 1 && <div className="flex flex-col text-[10px] leading-none text-muted">
+                  {habits.length > 1 && <div className="flex flex-col text-xs leading-none text-muted">
                     <button disabled={i === 0} onClick={() => move(i, -1)} className="px-1 disabled:opacity-20">▲</button>
                     <button disabled={i === habits.length - 1} onClick={() => move(i, 1)} className="px-1 disabled:opacity-20">▼</button>
                   </div>}

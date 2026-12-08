@@ -7,8 +7,14 @@ import { themeById } from './shop';
 
 export type Theme = 'system' | 'dark' | 'light';
 /** `accentTheme` / `avatar` / `frame`: ids of items from the XP shop (see lib/shop.ts). */
-export interface Settings { rounding: Rounding; theme: Theme; lastBackup: string | null; passMark: number; accentTheme: string | null; avatar: string | null; frame: string | null }
-const DEFAULTS: Settings = { rounding: 0.5, theme: 'system', lastBackup: null, passMark: 4, accentTheme: null, avatar: null, frame: null };
+export interface Settings { rounding: Rounding; theme: Theme; lastBackup: string | null; passMark: number; accentTheme: string | null; avatar: string | null; frame: string | null;
+  /** Einfacher Modus: no XP, levels, shop or badge toasts, just habits and todos. */
+  simpleMode: boolean;
+  /** First-start setup done (or skipped). */
+  onboarded: boolean;
+  /** Backup reminder hidden until this day (YYYY-MM-DD). */
+  backupSnooze: string | null }
+const DEFAULTS: Settings = { rounding: 0.5, theme: 'system', lastBackup: null, passMark: 4, accentTheme: null, avatar: null, frame: null, simpleMode: false, onboarded: false, backupSnooze: null };
 
 export function useSettings(): Settings {
   const rows = useLiveQuery(() => db.settings.toArray(), []);

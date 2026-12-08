@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
-import { Button, Card, Page, Stat, haptic } from '../components/ui';
+import { Button, Card, Page, Stat, haptic, PageSkeleton } from '../components/ui';
 import { confirmDialog } from '../lib/dialog';
 import { HeatmapGrid } from '../components/HeatmapGrid';
 import { HabitForm } from '../components/HabitForm';
@@ -20,7 +20,7 @@ export default function HabitDetail() {
   const [range, setRange] = useState(90);
   const [pausing, setPausing] = useState(false);
 
-  if (!habit || !dates) return null;
+  if (!habit || !dates) return <PageSkeleton cards={3} />;
   const s = streaks(dates, new Date(), habit);
   const t = today();
   const pauses = [...(habit.pauses ?? [])].sort((a, b) => b.from.localeCompare(a.from)); // newest first
@@ -73,7 +73,7 @@ export default function HabitDetail() {
         <p className="mt-2 text-xs text-muted">Tippe auf einen Tag, um ihn nachträglich ab- oder auszuhaken. ❄ = ein Freeze hat die Serie gerettet, 🌴/🤒 = Pause.</p>
         <p className="mt-1 text-xs text-muted">Alle {FREEZE_EVERY} erledigten Tage in Serie verdienst du einen Freeze (max. {MAX_FREEZES}). Er wird automatisch an einem verpassten Tag eingesetzt, der sonst die Serie beenden würde.</p>
       </Card>
-      <Card title="🌴 Urlaub & Krank" action={<button className="text-sm text-accent" onClick={() => setPausing(true)}>+ Pause</button>}>
+      <Card title="Urlaub & Krank" action={<button className="text-sm text-accent" onClick={() => setPausing(true)}>+ Pause</button>}>
         {pauses.length === 0 ? (
           <p className="text-sm text-muted">Bist du weg oder krank? Trag eine Pause ein: die Tage zählen dann nicht und deine Serie bleibt, ohne Freeze.</p>
         ) : (

@@ -202,8 +202,14 @@ async function levelUp(): Promise<Level | null> {
  * Confetti for badges, level ups, or when `party` (streak milestone, all habits done).
  */
 export async function announce(parts: string[] = [], { party = false } = {}) {
-  const fresh = await unlockNewBadges().catch(() => []);
-  const up = await levelUp().catch(() => null);
+  let fresh = await unlockNewBadges().catch(() => []);
+  let up = await levelUp().catch(() => null);
+  // simple mode: badges and levels are still recorded, just not announced (no flood when turned off again)
+  if ((await db.settings.get('simpleMode'))?.value) {
+    fresh = [];
+    up = null;
+    parts = parts.map((p) => p.replace(/ · \+\d+ XP$/, ''));
+  }
   if (up) parts.unshift(`⬆️ Level ${up.level}: ${up.title}!`);
   if (fresh.length === 1) parts.push(`🏅 Neuer Erfolg: ${fresh[0].emoji} ${fresh[0].title}!`);
   else if (fresh.length > 1) parts.push(`🏅 ${fresh.length} neue Erfolge: ${fresh.map((b) => b.emoji).join(' ')}`);

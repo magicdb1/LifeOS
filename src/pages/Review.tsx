@@ -189,7 +189,7 @@ function BadgesCard() {
   const unlocked = badges.filter((b) => b.unlocked).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
   return (
     <Link to="/profil?from=review" className="block">
-      <Card title="🏅 Erfolge" action={<span className="text-sm text-accent">Alle ansehen ›</span>}>
+      <Card title="Erfolge" action={<span className="text-sm text-accent">Alle ansehen ›</span>}>
         <div className="flex items-center gap-3">
           <span className="text-2xl tracking-wider">{unlocked.slice(0, 6).map((b) => b.emoji).join('') || '🔒'}</span>
           <span className="ml-auto text-sm tabular-nums text-muted">{unlocked.length}/{badges.length}</span>

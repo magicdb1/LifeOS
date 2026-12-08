@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { TodoScope } from '../db/schema';
-import { Card, Empty, Page, ProgressBar, Segmented } from '../components/ui';
+import { Card, Empty, Page, ProgressBar, Segmented, PageSkeleton } from '../components/ui';
 import { TodoAdd, TodoItem } from '../components/TodoParts';
 import { IdeaList } from '../components/Ideas';
 import { useToday } from '../lib/hooks';
@@ -42,7 +42,7 @@ function ScopeView({ scope, focusAdd }: { scope: TodoScope; focusAdd?: boolean }
   const overdue = useOverdue(scope, now);
   const isCurrent = period === now;
 
-  if (!todos) return null;
+  if (!todos) return <PageSkeleton cards={2} />;
   const open = todos.filter((t) => !t.done);
   const done = todos.filter((t) => t.done).sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''));
 

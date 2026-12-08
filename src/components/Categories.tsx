@@ -68,7 +68,7 @@ export function CategoriesSheet({ open, onClose, categories }: { open: boolean; 
       <ul className="space-y-2">
         {rows.map((r, i) => (
           <li key={i} className="flex items-center gap-2">
-            <div className="flex flex-col text-[10px] leading-none text-muted">
+            <div className="flex flex-col text-xs leading-none text-muted">
               <button onClick={() => move(i, -1)} className="px-1">▲</button>
               <button onClick={() => move(i, 1)} className="px-1">▼</button>
             </div>

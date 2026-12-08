@@ -13,6 +13,9 @@
   --color-heat-2: var(--heat-2);
   --color-heat-3: var(--heat-3);
   --color-heat-4: var(--heat-4);
+  /* smallest text is 13px: easier to read than the 12px default */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
 }
 
 :root {
@@ -37,7 +40,7 @@
   --card2: #eeeef2;
   --line: #dedee5;
   --fg: #16161d;
-  --muted: #6b6b78;
+  --muted: #5e5e6b;
   --accent: #1f9d3a;
   --heat-0: #ebedf0;
   --heat-1: #9be9a8;
@@ -113,4 +116,16 @@ select {
 }
 .animate-recap-in {
   animation: recap-in 0.35s ease-out;
+}
+
+/* loading placeholders: only show up when loading takes a moment, so fast loads don't flash */
+@keyframes skeleton-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes skeleton-pulse {
+  50% { opacity: 0.55; }
+}
+.skeleton {
+  animation: skeleton-in 0.2s ease-out 0.15s both, skeleton-pulse 1.4s ease-in-out 0.35s infinite;
 }

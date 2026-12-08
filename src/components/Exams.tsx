@@ -133,7 +133,7 @@ export function ExamsCard({ subjectId, withinDays, hideWhenEmpty = false, quickA
 
   return (
     <Card
-      title="📝 Prüfungen"
+      title="Prüfungen"
       action={
         !quickAdd && (
           <button className="text-sm text-accent" onClick={() => setEdit({})}>

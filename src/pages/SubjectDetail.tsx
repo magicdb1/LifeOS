@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { db, type Grade } from '../db/schema';
-import { Button, Card, Empty, Page, Stat } from '../components/ui';
+import { Button, Card, Empty, Page, Stat, PageSkeleton } from '../components/ui';
 import { confirmDialog } from '../lib/dialog';
 import { GradeForm, LearnList, SubjectForm } from '../components/LehreForms';
 import { ExamsCard } from '../components/Exams';
@@ -21,7 +21,7 @@ export default function SubjectDetail() {
   const allSubjects = useLiveQuery(() => db.subjects.toArray(), []);
   const [edit, setEdit] = useState<{ kind: 'subject' } | { kind: 'grade'; grade?: Grade } | null>(null);
   const [k, setK] = useState(0);
-  if (!subject || !grades || !learn || !allSubjects) return null;
+  if (!subject || !grades || !learn || !allSubjects) return <PageSkeleton cards={3} />;
 
   const avg = weightedAverage(grades);
   // running average for chart

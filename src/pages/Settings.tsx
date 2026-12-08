@@ -61,6 +61,13 @@ export default function Settings() {
 
       <Card title="Darstellung">
         <Segmented<Theme> value={s.theme} onChange={(v) => setSetting('theme', v)} options={[{ value: 'system', label: 'System' }, { value: 'dark', label: 'Dunkel' }, { value: 'light', label: 'Hell' }]} />
+        <label className="mt-4 flex items-start gap-3">
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Einfacher Modus</span>
+            <span className="block text-sm text-muted">Ohne XP, Level, Shop und Erfolgs-Meldungen. Nur Habits, Todos und Noten. Deine XP zählen im Hintergrund weiter.</span>
+          </span>
+          <input type="checkbox" role="switch" checked={s.simpleMode} onChange={(e) => setSetting('simpleMode', e.target.checked)} className="mt-1 h-6 w-6 shrink-0 accent-[var(--accent)]" />
+        </label>
       </Card>
 
       <Card title="Noten">

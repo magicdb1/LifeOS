@@ -7,7 +7,7 @@ export function InsightsCard({ max = 5 }: { max?: number }) {
   if (!data) return null;
   const list = computeInsights(data).slice(0, max);
   return (
-    <Card title="💡 Insights">
+    <Card title="Insights">
       {list.length === 0 ? (
         <p className="text-sm text-muted">Sobald du ein paar Wochen dabei bist, findest du hier Muster und Rekorde aus deinen Daten.</p>
       ) : (
@@ -31,7 +31,7 @@ export function RecordsCard() {
   const rows = computeRecords(data);
   if (!rows.length) return null;
   return (
-    <Card title="🏆 Rekorde">
+    <Card title="Rekorde">
       <ul className="divide-y divide-line">
         {rows.map((r) => (
           <li key={r.label} className="flex items-center gap-3 py-2">

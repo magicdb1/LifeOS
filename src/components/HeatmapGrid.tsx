@@ -43,7 +43,7 @@ export function HeatmapGrid({ level, days = 90, color, onTap, end, compact = fal
           ))}
         {DAY_LABELS.map((dl, row) => (
           <Row key={row}>
-            {!compact && <div className="text-[9px] leading-none text-muted self-center">{dl}</div>}
+            {!compact && <div className="text-[10px] leading-none text-muted self-center">{dl}</div>}
             {weeks.map((w, col) => {
               const d = w[row];
               if (!d) return <div key={col} className="aspect-square" />;

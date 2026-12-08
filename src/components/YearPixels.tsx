@@ -23,7 +23,7 @@ export function YearPixels() {
 
   return (
     <Card
-      title={`🟩 Dein Jahr in Pixeln`}
+      title="Dein Jahr in Pixeln"
       action={
         <div className="flex items-center gap-2 text-sm">
           <button onClick={() => setYear((y) => y - 1)} disabled={year <= firstYear} className="px-1 disabled:opacity-25" aria-label="Jahr davor">‹</button>

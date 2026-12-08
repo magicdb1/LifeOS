@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
-import { AddButton, Button, Card, Empty, Page, ProgressBar, Stat } from '../components/ui';
+import { AddButton, Button, Card, Empty, Page, ProgressBar, Stat, PageSkeleton } from '../components/ui';
 import { GradeForm, LearnList, SubjectForm } from '../components/LehreForms';
 import { CategoriesSheet, useCategories } from '../components/Categories';
 import { ExamsCard } from '../components/Exams';
@@ -22,7 +22,7 @@ export default function Lehre() {
   const [k, setK] = useState(0);
   const open = (s: 'subject' | 'grade' | 'categories') => { setK((x) => x + 1); setSheet(s); };
 
-  if (!subjects || !grades || !learn || !categories) return null;
+  if (!subjects || !grades || !learn || !categories) return <PageSkeleton cards={3} />;
   const stats = subjectStats(subjects, grades, rounding, semester);
   const cats = categoryStats(categories, stats);
   const total = finalGrade(cats);
